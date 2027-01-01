@@ -883,7 +883,10 @@ bool C_traffic_car::ActivateElems(bool update, int index)
                                                 local = point;
                                             }
                                             else
-                                                local = pos * v_elems[k]->car->GetInvModelMatrix(false);
+                                            {
+                                            S_vector point = pos * v_elems[k]->car->GetInvModelMatrix(false);
+                                            local = point;
+                                        }
                                             if ((local.x < 3.0f && local.x > -2.0f) || (local.z < 7.0f && local.z > -7.0f))
                                                 break;
                                         }
@@ -915,7 +918,7 @@ bool C_traffic_car::ActivateElems(bool update, int index)
                                 elems[slot] = NULL;
                                 return false;
                             }
-                            C_game *game = act_mission->GetGame();
+                            C_game *game = act_mission->game;
                             for (k = game->sledovacka.elements.size(); k-- != 0;)
                             {
                                 S_vector chase = game->sledovacka.elements[k].car->GetPos();
@@ -968,18 +971,18 @@ bool C_traffic_car::ActivateElems(bool update, int index)
                     }
                 }
                 // The car comes alive
-                elems[slot]->active = true;
                 uint driver_flags = elems[slot]->driver->state & (DRIVER_STATE_TURN_LEFT | DRIVER_STATE_TURN_RIGHT);
+                elems[slot]->active = true;
                 elems[slot]->picked = 1;
                 elems[slot]->frame->SetOn(true);
                 if (index < 0)
                 {
                     num_active++;
-                    I3D_frame *frm = elems[slot]->frame;
-                    frm->SetPos(pos);
-                    frm->SetDir(dir, 0.0f);
-                    I3D_frame *fr = elems[slot]->frame;
-                    act_mission->scene->SetFrameSectorPos(fr, fr->GetWorldPos());
+                    elems[slot]->frame->SetPos(pos);
+                    elems[slot]->frame->SetDir(dir, 0.0f);
+                    // SetFrameSector takes the scene before updating the world matrix at 0x4aec2f.
+                    I3D_scene *scene = act_mission->scene;
+                    scene->SetFrameSector(elems[slot]->frame);
                     elems[slot]->frame->Update();
                 }
                 if (!elems[slot]->external)
@@ -1023,8 +1026,9 @@ bool C_traffic_car::ActivateElems(bool update, int index)
                 if (elems[slot]->driver->road_conn < 4)
                     roads->crossings[elems[slot]->driver->road_crossing].lanes[elems[slot]->driver->road_conn].count++;
                 {
-                    std::vector<S_car_node> &np = elems[slot]->driver->path;
-                    roads->crossings[np[np.size() - 1].road_node].lanes[elems[slot]->driver->end_conn].count++;
+                    const S_car_node &last =
+                        elems[slot]->driver->path[elems[slot]->driver->path.size() - 1];
+                    roads->crossings[last.road_node].lanes[elems[slot]->driver->end_conn].count++;
                 }
                 elems[slot]->driver->state |= driver_flags >> 16;
                 if (index < 0)
@@ -1039,9 +1043,11 @@ bool C_traffic_car::ActivateElems(bool update, int index)
 #if defined(_MSC_VER) && _MSC_VER == 1200
 #pragma inline_depth()
 #endif
-                    C_game *game = act_mission->GetGame();
                     C_car *car = elems[slot]->car;
-                    game->AddFrameForShadow(elems[slot]->frame, (E_shadow_type)1, (E_shadow_type)4, car->shadow_frame,
+                    // Save the shadow frame before the model lookup at 0x4aeeb0.
+                    I3D_frame *shadow = car->shadow_frame;
+                    C_game *game = act_mission->game;
+                    game->AddFrameForShadow(elems[slot]->frame, (E_shadow_type)1, (E_shadow_type)4, shadow,
                         (char *)mafiaCarDatabase.GetShadowByModel(car->model_name));
                     if (elems[slot]->driver_model)
                     {
@@ -1051,21 +1057,16 @@ bool C_traffic_car::ActivateElems(bool update, int index)
                     elems[slot]->door_anim_on = false;
                     elems[slot]->driver_out = false;
                     elems[slot]->car->OpenDoor(0, 0.0f, false);
-                    act_mission->GetGame()->AddDriverMan(elems[slot]->driver_model, elems[slot]->car, 0, false);
-                    elems[slot]->car->analog_steer = true;
-                    elems[slot]->car->analog_power = true;
-                    elems[slot]->car->analog_brake = true;
-                    elems[slot]->car->analog_clutch = true;
+                    act_mission->game->AddDriverMan(elems[slot]->driver_model, elems[slot]->car, 0, false);
+                    elems[slot]->car->SetAnalogInputs(true, true, true, true);
                     elems[slot]->car->SetSteer(0.0f);
                 }
                 elems[slot]->car->must_steal = true;
                 elems[slot]->car->SetUnbreakable(VEHDETAIL_SLAIF | VEHDETAIL_PROJECTOR_LIGHTS);
                 elems[slot]->driver->SetStopNode(-1);
-                if (act_mission->GetGame()->night_mission)
+                if (act_mission->game->night_mission)
                 {
-                    elems[slot]->car->lights |= VLIGHT_MAIN;
-                    if (elems[slot]->car->wake_up)
-                        elems[slot]->car->wake_up(elems[slot]->car->callback_context);
+                    elems[slot]->car->SetMainLights(true);
                 }
                 elems[slot]->car->SetSeatMass(0, 10.0f);
                 if (elems[slot]->passenger_model)
