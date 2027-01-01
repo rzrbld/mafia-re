@@ -1295,7 +1295,7 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     if (obj2 && obj != obj2) {
         if (obstacle) {
             for (i = 0; i < evading.size(); i++) {
-                if (GetEvading()[i].actor == obstacle) {
+                if (evading[i].actor == obstacle) {
                     if (GetEvading()[i].side == AIEVADE_LEFT) {
                         if (obj->owner)
                             obj->owner->GetBoundPoints2D(pts, obj->frame);
@@ -1369,22 +1369,23 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     }
     if (!found)
         return;
-    bool blk_max = false;
     bool blk_min = false;
+    bool blk_max = false;
     C_web_node *prev = &act_mission->GetWebPath()->nodes[nodes[node_index - 1].web_node];
     C_web_node *cur = &act_mission->GetWebPath()->nodes[nodes[node_index].web_node];
     // The shoulder and the visibility endpoints share the slot at ESP+0x40.
+    // Copy both node positions through the FPU (0x4fe16c and 0x4fe265).
     // Aim both visibility rays half a unit above the selected object's frame (0x4fe257 and 0x4fe356).
-    if (!isInConnection(S_vector(prev->pos), S_vector(cur->pos), pts[max_i], (float)prev->GetWidth() * .01f,
-            (float)cur->GetWidth() * .01f)) {
+    if (!isInConnection(S_vector(prev->pos.x, prev->pos.y, prev->pos.z), cur->GetPos(), pts[max_i],
+            (float)prev->GetWidth() * .01f, (float)cur->GetWidth() * .01f)) {
         side = S_vector(pts[max_i].x, obstacle_y + .5f, pts[max_i].y);
         S_vector dv = side;
         dv -= from;
         if (gifCollision.TestLineHStatic(from, dv, NULL, NULL, 0))
             blk_max = true;
     }
-    if (!isInConnection(S_vector(prev->pos), S_vector(cur->pos), pts[rays.min_i], (float)prev->GetWidth() * .01f,
-            (float)cur->GetWidth() * .01f)) {
+    if (!isInConnection(S_vector(prev->pos.x, prev->pos.y, prev->pos.z), cur->GetPos(), pts[rays.min_i],
+            (float)prev->GetWidth() * .01f, (float)cur->GetWidth() * .01f)) {
         side = S_vector(pts[rays.min_i].x, obstacle_y + .5f, pts[rays.min_i].y);
         S_vector dv = side;
         dv -= from;
@@ -1489,7 +1490,7 @@ have_sel:
     node.actor = oa;
     node.coll = obj;
     // Share the points cleanup with the depth limit return at 0x4feb57.
-    VC6_LIMIT_INLINING(3);
+    VC6_LIMIT_INLINING(1);
     specnodes.push_back(node);
     spec_found = true;
 }
