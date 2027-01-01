@@ -3349,8 +3349,7 @@ void C_traffic_car::GameDone()
         v_elems_parking.clear();
         for (int i = num_elems; i--;)
         {
-            S_ELEMENT *elem = elems[i];
-            if (elem && elem->active)
+            if (elems[i] && elems[i]->active)
                 DeactivateElem(i, true);
         }
         if (pool_sizes && pools)
@@ -3364,10 +3363,9 @@ void C_traffic_car::GameDone()
                     {
                         if (pools[name] && pools[name][idx].frame)
                         {
-                            I3D_frame *frame = pools[name][idx].frame;
                             for (int k = v_elems.size(); k--;)
                             {
-                                if (v_elems[k]->frame == frame)
+                                if (v_elems[k]->frame == pools[name][idx].frame)
                                 {
                                     v_elems.erase(v_elems.begin() + k);
                                     break;
