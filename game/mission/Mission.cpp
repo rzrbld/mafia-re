@@ -1194,7 +1194,8 @@ int C_mission::OpenBin(const char *dir, uint flags)
                                             break;
                                         case CT_SOUND_FREQUENCY:
                                         {
-                                            sound->SetFrequency(chunk.ReadFloat());
+                                            const float frequency = chunk.ReadFloat();
+                                            sound->SetFrequency(frequency);
                                             break;
                                         }
                                         case CT_SOUND_SECTOR:
@@ -1206,9 +1207,9 @@ int C_mission::OpenBin(const char *dir, uint flags)
                                             else
                                             {
                                                 S_sound_light_sector s;
-                                                s.frm = sound;
                                                 s.name = new char[strlen(name) + 1];
                                                 strcpy(s.name, name);
+                                                s.frm = sound;
                                                 sectors.push_back(s);
                                             }
                                             break;
@@ -1222,9 +1223,9 @@ int C_mission::OpenBin(const char *dir, uint flags)
                                             else
                                             {
                                                 S_sound_light_sector s;
-                                                s.frm = sound;
                                                 s.name = new char[strlen(name) + 1];
                                                 strcpy(s.name, name);
+                                                s.frm = sound;
                                                 areas.push_back(s);
                                             }
                                             break;
