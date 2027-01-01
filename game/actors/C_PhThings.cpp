@@ -416,7 +416,7 @@ void C_PhThing::MoveWheel(float time)
         if (WheelSlipSpeed(contact_vector) < 1.0f)
             friction_force *= WheelSlipSpeed(contact_vector);
         force += friction_force;
-        torque += friction_force.Cross(WheelArm(contact_normal, -radius));
+        torque += friction_force.Cross(contact_normal * -radius);
         // The spring
         S_vector spring = contact_normal * spring_force;
         force += spring;
@@ -449,7 +449,8 @@ void C_PhThing::MoveWheel(float time)
     contact_dist = contact_reach;
     float len = step.Magnitude();
     len = (float)cos(step.AngleTo(S_vector(0.0f, -1.0f, 0.0f))) * len;
-    float reach = radius + radius + contact_reach + len;
+    // VC6 adds the suspension travel before the projected length at 0x45b974.
+    float reach = (radius + radius + contact_reach) + len;
     S_vector ray;
     ray = S_vector(0.0f, -1.0f, 0.0f) * reach;
     S_vector hitpos;
@@ -472,7 +473,7 @@ void C_PhThing::MoveWheel(float time)
                 len = (float)cos(step.AngleTo(contact_vector)) * len;
                 // Round the projected length to float before adding it to the reach (0x45bb56).
                 const float &projected = len;
-                reach = radius + contact_reach + projected;
+                reach = static_cast<const volatile float &>(contact_reach) + radius + projected;
                 ray = contact_vector * reach;
                 gifCollision.DynSetNextCollOwner(&coll, NULL);
                 hit = gifCollision.TestLineV(from, ray, &hitpos, &contact_normal, DYNCOLLF_UPPER, 0);
@@ -500,6 +501,7 @@ void C_PhThing::MoveWheel(float time)
         planes.wheel = planes.wheel * wm;
         planes.ground = S_plane(contact_normal, -hitpos.Dot(contact_normal));
         S_contact_line line;
+        // Test the unrounded depth on both paths. VC6 keeps it on the x87 stack at 0x45c465.
         if (planes.wheel.IntersectionLine(planes.ground, line.point, line.direction))
         {
             S_vector rel = pos - line.point;
@@ -510,13 +512,18 @@ void C_PhThing::MoveWheel(float time)
             line.rim *= radius;
             line.rim += pos;
             line.point = dir_x;
-            volatile float half_width = dir_x.Dot(contact_normal) > 0.0f ? -(width * 0.5f) : width * 0.5f;
+            // Read the axle X component first in the last product at 0x45c1b0.
+            const S_vector &tangent = dir_x;
+            volatile float half_width = tangent.Dot(contact_normal) > 0.0f ? -(width * 0.5f) : width * 0.5f;
             line.point *= (float)half_width;
             line.point += line.rim;
             contact_pos = line.point;
             S_vector off = contact_normal * -contact_reach;
             line.point += off;
-            contact_dist = line.point.DistanceToPlane(planes.ground);
+            float depth = line.point.DistanceToPlane(planes.ground);
+            contact_dist = depth;
+            if (depth <= 0.0f)
+                contact_dist = 0.0f;
         }
         else
         {
@@ -527,10 +534,11 @@ void C_PhThing::MoveWheel(float time)
             contact_pos = line.point;
             S_vector off = contact_normal * -contact_reach;
             line.point += off;
-            contact_dist = line.point.DistanceToPlane(planes.ground);
+            float depth = line.point.DistanceToPlane(planes.ground);
+            contact_dist = depth;
+            if (depth <= 0.0f)
+                contact_dist = 0.0f;
         }
-        if (contact_dist <= 0.0f)
-            contact_dist = 0.0f;
         spring_force = (contact_reach - contact_dist) * stiffness;
     }
 
@@ -601,7 +609,7 @@ void C_PhThing::MoveWheel(float time)
         }
         // The second frame update calls SetPos and SetDir1 out of line.
         VC6_LIMIT_INLINING(1);
-        if (contact_dist < 0.0001f && velocity.Dot(contact_normal) < 0.0f)
+        if (contact_dist < 0.0001f && PlaneDotZYX(contact_normal, velocity) < 0.0f)
         {
             contact_pos *= inv;
             contact_pos *= matrix;
@@ -611,8 +619,10 @@ void C_PhThing::MoveWheel(float time)
             dir_y = old_dir_y;
             dir_x = old_dir_x;
             pos = old_pos;
+#pragma inline_depth(0)
             frame->SetPos(pos);
             frame->SetDir1(dir, dir_y);
+#pragma inline_depth()
             CollisionCount(velocity, rot_velocity, contact_normal, contact_vector, time, 0, NULL);
             MoveCount(time, velocity * time);
         }
