@@ -472,8 +472,9 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
         if (i == path->size() - 1)
         {
             ushort prev = (*path)[i - 1].road_node & NEARNODE_INDEX;
-            ushort nb =
-                rn->nodes[prev].conns[0] == (*path)[i].road_node ? rn->nodes[prev].conns[1] : rn->nodes[prev].conns[0];
+            const ushort nb = rn->GetNodes().begin()[prev].conns[0] == (*path)[i].road_node
+                            ? rn->GetNodes().begin()[prev].conns[1]
+                            : rn->GetNodes().begin()[prev].conns[0];
             S_vector dd;
             dd = rn->nodes[prev].pos - rn->nodes[nb & NEARNODE_INDEX].pos;
             end_dir = S_vector2(dd.x, dd.z);
@@ -735,7 +736,9 @@ bool C_traffic_car::ActivateElems(bool update, int index)
             if (index >= 0)
             {
                 S_vector cd = elems[slot]->car->GetDir();
-                if (dir.z * cd.z + dir.y * cd.y + cd.x * dir.x < 0.0f)
+                // VC6 adds the Z and Y products before loading the car's X direction at 0x4abe10.
+                const float &forward_x = cd.x;
+                if (forward_x * dir.x + (dir.z * cd.z + dir.y * cd.y) < 0.0f)
                 {
                     ushort t = node;
                     node = crossing;
@@ -766,8 +769,10 @@ bool C_traffic_car::ActivateElems(bool update, int index)
             }
             if (!num)
             {
-                if (elems[slot]->external)
-                    DeactivateElem(slot, false);
+                // Non-external cars share the short-path exit at 0x4aeb32.
+                if (!elems[slot]->external)
+                    goto reject_path;
+                DeactivateElem(slot, false);
                 elems[slot] = NULL;
                 return false;
             }
@@ -966,8 +971,7 @@ bool C_traffic_car::ActivateElems(bool update, int index)
                     {
                         if (elems[slot]->external)
                             DeactivateElem(slot, false);
-                        elems[slot] = NULL;
-                        return false;
+                        goto reject_path;
                     }
                 }
                 // The car comes alive
@@ -1092,6 +1096,12 @@ bool C_traffic_car::ActivateElems(bool update, int index)
     else
         elems[slot] = NULL;
     return true;
+
+reject_path:
+    // Reload the array here. The crossing failures share a separate slot clear at 0x4ac285.
+    S_ELEMENT **const cars = static_cast<S_ELEMENT **const volatile &>(elems);
+    cars[slot] = NULL;
+    return false;
 }
 
 // Whether a position is within a traffic car's reach of the camera: its distance is below the radius, which shrinks
