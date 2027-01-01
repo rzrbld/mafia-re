@@ -2188,16 +2188,13 @@ void C_railway::GameInit()
     // The original's slip: sizeof(colls) is the pointer's, so only the first 4 bytes are cleared (PS2 the same)
     memset(colls, 0, sizeof(colls));
     colls[0].type = DYNCOLL_OBB;
-    tDynamicCollObject *body = colls;
-    body->frame = frame;
+    colls[0].frame = frame;
     colls[0].owner = this;
     // STRING: GAME 0x63489c
     I3D_frame *const dummy = frame->FindChildFrame("DUMMY_COL", ENUMF_DUMMY);
     coll_frame = dummy;
     S_vector world_scale;
     I3D_bvolume volume;
-    I3D_bbox box;
-    float radius;
     if (!dummy)
     {
         frame->GetHRBoundVolume(volume);
@@ -2217,35 +2214,36 @@ void C_railway::GameInit()
         inv_matrices[0] = coll_matrix;
         S_matrix &basis = inv_matrices[0];
         basis.Invert();
+        I3D_bbox box;
         box = ((I3D_dummy *)coll_frame)->bbox;
         const S_vector ext_scale = coll_frame->GetWorldScale();
         S_vector ext;
         ext = ext_scale * (box.max - box.min);
         // The box diagonal adds X and Y before Z (0x48b1c8, 0x48b1d2).
-        radius = ext.MagnitudeXYZ() * .5f;
+        float radius = ext.MagnitudeXYZ() * .5f;
         S_vector scale_min;
         scale_min = coll_frame->GetWorldScale();
         box.min *= scale_min;
         box.max *= coll_frame->GetWorldScale();
+        ((I3D_bsphere &)colls[0].bsphere).radius = radius;
+        colls[0].bbox = box;
     }
 
-    // Finish the root or dummy collision separately. Keep the original frame choice
-    // across the scale queries and reload the collision array after GetMatrix (0x48af2c).
+    // Finish both paths using the original frame choice. VC6 merges the inv_matrix stores
+    // after allocating the registers for the root and dummy copies.
     if (!dummy)
     {
-        (body = colls)->matrix = (S_matrix *)&frame->GetMatrix();
+        colls[0].matrix = (S_matrix *)&frame->GetMatrix();
         inv_matrices[0] = *colls[0].matrix;
-        S_matrix &inverse = inv_matrices[0];
-        inverse.Invert();
+        inv_matrices[0].Invert();
+        colls[0].inv_matrix = inv_matrices;
     }
     else
     {
-        ((I3D_bsphere &)colls[0].bsphere).radius = radius;
-        colls[0].bbox = box;
         ((I3D_bsphere &)colls[0].bsphere).pos = coll_frame->GetWorldPos();
         colls[0].matrix = &coll_matrix;
+        colls[0].inv_matrix = inv_matrices;
     }
-    colls[0].inv_matrix = &inv_matrices[0];
     colls[0].flags = DYNCOLLF_RAIL;
     if (!metro)
         mafiaIndicators.RadarAddObject(&colls[0], 0xffffff00);
