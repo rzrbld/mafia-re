@@ -1483,7 +1483,8 @@ inline S_plane::S_plane(float x, float y, float z, float d1) : normal(x, y, z), 
 
 inline S_plane S_plane::operator*(const S_matrix &m) const
 {
-    S_vector n = normal.RotateByMatrix(m);
+    S_vector n;
+    n = normal.RotateByMatrix(m);
     return S_plane(n, -((-normal * d) * m).Dot(n));
 }
 

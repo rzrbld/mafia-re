@@ -355,6 +355,18 @@ static __forceinline S_vector WheelArm(const S_vector &normal, float scale)
     return arm;
 }
 
+// VC6 adds the X and Z squares before Y in both slip speed checks (0x45b320, 0x45b389).
+static inline float WheelSlipSpeed(const S_vector &v)
+{
+    float sq = v.x * v.x + v.z * v.z;
+    sq += v.y * v.y;
+    if (IsMrgZeroLess(sq))
+        return 0.0f;
+    if (fabs(sq - 1.0f) < MRG_ZERO)
+        return 1.0f;
+    return (float)sqrt(sq);
+}
+
 // A step of a wheel's physics: the weight, the tyre's spring and friction on the ground it found last step move
 // the velocities, then MoveCount moves the wheel and the ground under it is tested again (a line down, one along the
 // ground's normal where that is steep, one along the move), which sets the spring for the next step or, where the
@@ -374,6 +386,8 @@ void C_PhThing::MoveWheel(float time)
     };
 
     S_vector torque, force, friction_force;
+    // The slip velocity, reverse normal and contact along the move share the vector at esp + 0x5c.
+    S_vector contact_vector;
     torque.Zero();
     force.Zero();
     float speed = velocity.Magnitude();
@@ -388,15 +402,19 @@ void C_PhThing::MoveWheel(float time)
         force += friction_force;
         torque += friction_force.Cross((pos + WheelArm(contact_normal, -radius)) - pos);
         // The sliding friction of the tyre's contact point
-        S_vector v = velocity - rot_velocity.Cross(WheelArm(contact_normal, -radius));
-        friction_force = v;
+        contact_vector = velocity - rot_velocity.Cross(WheelArm(contact_normal, -radius));
+        friction_force = contact_vector;
         friction_force.Normalize();
-        friction_force *= -friction * weight * gravity;
-        float s = (float)sin(v.AngleTo(S_vector(0.0f, 1.0f, 0.0f)));
+        // The sign change precedes both products on the x87, including under directed rounding.
+        float drag = -friction;
+        drag *= weight;
+        drag *= gravity;
+        friction_force *= drag;
+        float s = (float)sin(contact_vector.AngleTo(S_vector(0.0f, 1.0f, 0.0f)));
         if (s < 1.0f)
             friction_force *= s;
-        if (v.Magnitude() < 1.0f)
-            friction_force *= v.Magnitude();
+        if (WheelSlipSpeed(contact_vector) < 1.0f)
+            friction_force *= WheelSlipSpeed(contact_vector);
         force += friction_force;
         torque += friction_force.Cross(WheelArm(contact_normal, -radius));
         // The spring
@@ -417,7 +435,8 @@ void C_PhThing::MoveWheel(float time)
     w *= time;
     rot_velocity += w;
 
-    S_vector old_pos = pos;
+    S_vector old_pos;
+    old_pos = pos;
     S_vector old_dir = dir;
     S_vector old_dir_y = dir_y;
     S_vector old_dir_x = dir_x;
@@ -431,10 +450,11 @@ void C_PhThing::MoveWheel(float time)
     float len = step.Magnitude();
     len = (float)cos(step.AngleTo(S_vector(0.0f, -1.0f, 0.0f))) * len;
     float reach = radius + radius + contact_reach + len;
-    S_vector ray = S_vector(0.0f, -1.0f, 0.0f) * reach;
+    S_vector ray;
+    ray = S_vector(0.0f, -1.0f, 0.0f) * reach;
     S_vector hitpos;
     bool car;
-    // The rays start at the pre-step position, including the one cast along the move.
+    // Both downward casts use the same ray and measure distance from the origin passed to TestLineV.
     S_vector from = old_pos;
     gifCollision.DynSetNextCollOwner(&coll, NULL);
     int hit = gifCollision.TestLineV(from, ray, &hitpos, &contact_normal, DYNCOLLF_UPPER, 0);
@@ -447,26 +467,25 @@ void C_PhThing::MoveWheel(float time)
             contact_materials[0] = col->material;
             if (contact_normal.AngleTo(S_vector(0.0f, 1.0f, 0.0f)) > 0.35f)
             {
-                S_vector back;
-                back = -contact_normal;
+                contact_vector = -contact_normal;
                 len = step.Magnitude();
-                len = (float)cos(step.AngleTo(back)) * len;
+                len = (float)cos(step.AngleTo(contact_vector)) * len;
                 // Round the projected length to float before adding it to the reach (0x45bb56).
                 const float &projected = len;
                 reach = radius + contact_reach + projected;
-                S_vector down2 = back * reach;
+                ray = contact_vector * reach;
                 gifCollision.DynSetNextCollOwner(&coll, NULL);
-                hit = gifCollision.TestLineV(from, down2, &hitpos, &contact_normal, DYNCOLLF_UPPER, 0);
+                hit = gifCollision.TestLineV(from, ray, &hitpos, &contact_normal, DYNCOLLF_UPPER, 0);
                 gifCollision.DynSetNextCollOwner(NULL, NULL);
                 if (hit)
                 {
                     if (CollisionFilter((uint *)hit, hitpos, contact_normal, car))
-                        contact_dist = (hitpos - old_pos).Magnitude() - (len + radius);
+                        contact_dist = (hitpos - from).Magnitude() - (len + radius);
                 }
             }
             else
             {
-                contact_dist = (hitpos - old_pos).Magnitude() - (len + radius);
+                contact_dist = (hitpos - from).Magnitude() - (len + radius);
             }
         }
     }
@@ -487,7 +506,7 @@ void C_PhThing::MoveWheel(float time)
             S_vector binormal = line.direction.Cross(rel);
             S_vector radial = binormal.Cross(line.direction);
             line.rim = -radial;
-            line.rim.Normalize();
+            line.rim.NormalizeXYFirst();
             line.rim *= radius;
             line.rim += pos;
             line.point = dir_x;
@@ -530,7 +549,6 @@ void C_PhThing::MoveWheel(float time)
     }
     else
     {
-        S_vector travel_contact;
         float l2 = step.Magnitude();
         ray = step;
         ray.Normalize();
@@ -560,10 +578,10 @@ void C_PhThing::MoveWheel(float time)
                     line.rim *= radius;
                     line.rim += pos;
                     line.point = dir_x;
-                    volatile float half_width = contact_normal.Dot(dir_x) > 0.0f ? -(width * 0.5f) : width * 0.5f;
+                    volatile float half_width = dir_x.Dot(contact_normal) > 0.0f ? -(width * 0.5f) : width * 0.5f;
                     line.point *= (float)half_width;
                     line.point += line.rim;
-                    travel_contact = line.point;
+                    contact_vector = line.point;
                     S_vector off = contact_normal * -contact_reach;
                     line.point += off;
                     contact_dist = line.point.DistanceToPlane(planes.ground);
@@ -574,7 +592,7 @@ void C_PhThing::MoveWheel(float time)
                     volatile float half_width = dir_x.Dot(contact_normal) > 0.0f ? -(width * 0.5f) : width * 0.5f;
                     line.point *= (float)half_width;
                     line.point += pos;
-                    travel_contact = line.point;
+                    contact_vector = line.point;
                     S_vector off = contact_normal * -contact_reach;
                     line.point += off;
                     contact_dist = line.point.DistanceToPlane(planes.ground);
@@ -587,15 +605,15 @@ void C_PhThing::MoveWheel(float time)
         {
             contact_pos *= inv;
             contact_pos *= matrix;
-            travel_contact *= inv;
-            travel_contact *= matrix;
+            contact_vector *= inv;
+            contact_vector *= matrix;
             dir = old_dir;
             dir_y = old_dir_y;
             dir_x = old_dir_x;
             pos = old_pos;
             frame->SetPos(pos);
             frame->SetDir1(dir, dir_y);
-            CollisionCount(velocity, rot_velocity, contact_normal, travel_contact, time, 0, NULL);
+            CollisionCount(velocity, rot_velocity, contact_normal, contact_vector, time, 0, NULL);
             MoveCount(time, velocity * time);
         }
     }
