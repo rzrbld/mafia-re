@@ -6,6 +6,7 @@
 #define GAME_S_VECTOR_NORMALIZE_XY_FIRST
 #define GAME_S_VECTOR_MAGNITUDE_STEPWISE
 #define GAME_S_VECTOR_CROSS_SAVED_Y
+#define GAME_S_VECTOR_DOT_X_FIRST
 // Include the math header first so VC6 compiles the vector helpers after their first callers.
 // CollisionCount then reuses the same temporary vectors as the original.
 #include "I3D/I3d_math.h"
@@ -367,6 +368,15 @@ static inline float WheelSlipSpeed(const S_vector &v)
     return (float)sqrt(sq);
 }
 
+// Cross the binormal with the line direction. VC6 reads the direction's Z and Y first at 0x45bffb and 0x45caee.
+static inline S_vector WheelRadial(const S_vector &binormal, const S_vector &direction)
+{
+    const float &dz = direction.z;
+    return S_vector(binormal.y * dz - binormal.z * direction.y,
+                    binormal.z * direction.x - binormal.x * direction.z,
+                    binormal.x * direction.y - binormal.y * direction.x);
+}
+
 // A step of a wheel's physics: the weight, the tyre's spring and friction on the ground it found last step move
 // the velocities, then MoveCount moves the wheel and the ground under it is tested again (a line down, one along the
 // ground's normal where that is steep, one along the move), which sets the spring for the next step or, where the
@@ -418,7 +428,9 @@ void C_PhThing::MoveWheel(float time)
         force += friction_force;
         torque += friction_force.Cross(contact_normal * -radius);
         // The spring
-        S_vector spring = contact_normal * spring_force;
+        // The separate assignment keeps the force and torque inputs in order at 0x45b558 and 0x45b602.
+        S_vector spring;
+        spring = contact_normal * spring_force;
         force += spring;
         torque += spring.Cross(contact_pos - pos);
     }
@@ -504,10 +516,13 @@ void C_PhThing::MoveWheel(float time)
         // Test the unrounded depth on both paths. VC6 keeps it on the x87 stack at 0x45c465.
         if (planes.wheel.IntersectionLine(planes.ground, line.point, line.direction))
         {
-            S_vector rel = pos - line.point;
-            S_vector binormal = line.direction.Cross(rel);
-            S_vector radial = binormal.Cross(line.direction);
-            line.rim = -radial;
+            // End the rim calculation here so VC6 can reuse the radial vector for the spring offset.
+            {
+                S_vector rel = pos - line.point;
+                S_vector binormal = line.direction.Cross(rel);
+                S_vector radial = WheelRadial(binormal, line.direction);
+                line.rim = -radial;
+            }
             line.rim.NormalizeXYFirst();
             line.rim *= radius;
             line.rim += pos;
@@ -518,8 +533,7 @@ void C_PhThing::MoveWheel(float time)
             line.point *= (float)half_width;
             line.point += line.rim;
             contact_pos = line.point;
-            S_vector off = contact_normal * -contact_reach;
-            line.point += off;
+            line.point += contact_normal * -contact_reach;
             float depth = line.point.DistanceToPlane(planes.ground);
             contact_dist = depth;
             if (depth <= 0.0f)
@@ -532,8 +546,7 @@ void C_PhThing::MoveWheel(float time)
             line.point *= (float)half_width;
             line.point += pos;
             contact_pos = line.point;
-            S_vector off = contact_normal * -contact_reach;
-            line.point += off;
+            line.point += contact_normal * -contact_reach;
             float depth = line.point.DistanceToPlane(planes.ground);
             contact_dist = depth;
             if (depth <= 0.0f)
@@ -578,15 +591,19 @@ void C_PhThing::MoveWheel(float time)
                 S_contact_line line;
                 if (planes.wheel.IntersectionLine(planes.ground, line.point, line.direction))
                 {
-                    S_vector rel = pos - line.point;
-                    S_vector binormal = line.direction.Cross(rel);
-                    S_vector radial = binormal.Cross(line.direction);
-                    line.rim = -radial;
+                    {
+                        S_vector rel = pos - line.point;
+                        S_vector binormal = line.direction.Cross(rel);
+                        S_vector radial = WheelRadial(binormal, line.direction);
+                        line.rim = -radial;
+                    }
                     line.rim.NormalizeTangent();
                     line.rim *= radius;
                     line.rim += pos;
                     line.point = dir_x;
-                    volatile float half_width = dir_x.Dot(contact_normal) > 0.0f ? -(width * 0.5f) : width * 0.5f;
+                    // The axle X precedes the normal X at 0x45cd10.
+                    volatile float half_width =
+                        dir_x.DotWithSavedX(contact_normal) > 0.0f ? -(width * 0.5f) : width * 0.5f;
                     line.point *= (float)half_width;
                     line.point += line.rim;
                     contact_vector = line.point;
