@@ -15,6 +15,7 @@
 #include "ui/g_textdb.h"
 #include "vehicles/C_car.h"
 
+#include <new>
 #include <stdio.h>
 
 #include "IGraph/IGraph.h"
@@ -1895,53 +1896,32 @@ static inline bool CameraHidesCrosshair(const G_Camera &camera)
     return (camera.flags & CAMPF_SCRIPTED) != 0;
 }
 
-// The attempt donor's dead inline-budget unit (de7efb78 g_indicators.cpp:2021-2028): the inliner expands the guarded
-// body before the constant fold removes it, so the body-head calls spend DrawAll's budget and reproduce the
-// original's out-of-line S_vector2 constructions. Every call passes 0, so no instruction survives.
-static inline void SpendInlineBudget(int n)
-{
-    if (n)
-    {
-        dtaSeek(0, 0, SEEK_CUR);
-        dtaSeek(0, 0, SEEK_CUR);
-    }
-}
-
-// The whole HUD. DrawAll builds the quads in flag order, reusing one vertex array.
-// The original starts the next locals after 80 vertices. The player panel can use 88, so its full capacity is
-// reserved here. This shifts the radar locals by 0x100 bytes. The inline budget preserves the map arrow's calls.
+// The player panel can write 88 vertices. When the radar starts at 0x5fdd6f, the last eight are no longer in use.
+// Its viewport starts 80 vertices from the beginning of the same workspace at esp + 0xa8c.
 // FUNCTION: GAME 0x5fb060
 void G_IndicatorsClass::DrawAll()
 {
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    SpendInlineBudget(0);
-    // Keep the existing VC6 stack adjustment for the scalar slots. It puts the vertices at esp + 0x8c.
-    volatile char frame_pad[0x14];
-    frame_pad[0] = 0;
-
-    // Five health values of three digits, two ammo values of three digits and the separator use 22 quads.
-    // The PC writes the last eight vertices into space later used for the radar viewport and corners.
-    TLVERTEX verts[88];
+    // Five health values, two ammo values and the separator can fill 22 quads. The two batches use
+    // the same stack storage at different times. Both have trivial destructors.
+    struct S_radar_batch
+    {
+        TLVERTEX quads[80];
+        LS3D_VIEWPORT viewport;
+        S_vector corners[8];
+        S_matrix view;
+        LS3D_VIEWPORT saved_viewport;
+        S_matrix item_matrix;
+    };
+    struct S_player_panel
+    {
+        TLVERTEX verts[88];
+    };
+    union
+    {
+        unsigned char data[sizeof(S_radar_batch)];
+        S_player_panel panel;
+    } storage;
+    TLVERTEX *verts = (new (&storage.panel) S_player_panel)->verts;
     igraph->SetState(DXS_ALPHA, ALPHASTATE_BLEND);
     driver->SetState(RS_USEZB, 0);
     // SetOverlayTexture's picture over the HUD's screen, a few pixels past its edges: drawn as it is with the fade over
@@ -1951,13 +1931,13 @@ void G_IndicatorsClass::DrawAll()
     {
         if (overlay_opaque)
         {
-            verts[0].x = levyOkraj.x - 2.0f;
-            verts[0].y = -2.0f;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0xffffffff;
-            verts[0].u = 0.0f;
-            verts[0].v = 0.0f;
+            verts->x = levyOkraj.x - 2.0f;
+            verts->y = -2.0f;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0xffffffff;
+            verts->u = 0.0f;
+            verts->v = 0.0f;
             verts[2].x = levyOkraj.x - 2.0f;
             verts[2].y = hud_size.y + 3.0f;
             verts[2].z = 0.0f;
@@ -1982,13 +1962,13 @@ void G_IndicatorsClass::DrawAll()
             igraph->SetTexture(overlay_texture);
             igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
             uint color = (uint)(overlay_fade * 255.0f) << 24 | overlay_color;
-            verts[0].x = levyOkraj.x - 2.0f;
-            verts[0].y = -2.0f;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = color;
-            verts[0].u = 0.0f;
-            verts[0].v = 0.0f;
+            verts->x = levyOkraj.x - 2.0f;
+            verts->y = -2.0f;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = color;
+            verts->u = 0.0f;
+            verts->v = 0.0f;
             verts[2].x = levyOkraj.x - 2.0f;
             verts[2].y = hud_size.y + 3.0f;
             verts[2].z = 0.0f;
@@ -2016,13 +1996,13 @@ void G_IndicatorsClass::DrawAll()
         else
         {
             uint color = (uint)(overlay_fade * 255.0f) << 24 | overlay_color;
-            verts[0].x = levyOkraj.x - 2.0f;
-            verts[0].y = -2.0f;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = color;
-            verts[0].u = 0.0f;
-            verts[0].v = 0.0f;
+            verts->x = levyOkraj.x - 2.0f;
+            verts->y = -2.0f;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = color;
+            verts->u = 0.0f;
+            verts->v = 0.0f;
             verts[2].x = levyOkraj.x - 2.0f;
             verts[2].y = hud_size.y + 3.0f;
             verts[2].z = 0.0f;
@@ -2063,13 +2043,13 @@ void G_IndicatorsClass::DrawAll()
     {
         // The scope over the whole screen, then its black lines from the left and right edges and from the bottom to the
         // middle. The scope's top right vertex is at 0, not -2 (PS2's too).
-        verts[0].x = -2.0f;
-        verts[0].y = -2.0f;
-        verts[0].z = 0.0f;
-        verts[0].rhw = 1.0f;
-        verts[0].color = 0xffffffff;
-        verts[0].u = 0.0f;
-        verts[0].v = 32 / 256.0f;
+        verts->x = -2.0f;
+        verts->y = -2.0f;
+        verts->z = 0.0f;
+        verts->rhw = 1.0f;
+        verts->color = 0xffffffff;
+        verts->u = 0.0f;
+        verts->v = 32 / 256.0f;
         verts[2].x = -2.0f;
         verts[2].y = screen_size.y + 3.0f;
         verts[2].z = 0.0f;
@@ -2098,13 +2078,13 @@ void G_IndicatorsClass::DrawAll()
         float cy = screen_size.y * .5f;
         float x = screen_size.x * .3f;
         float cx = screen_size.x * .5f;
-        verts[0].x = 1.0f;
-        verts[0].y = cy - w;
-        verts[0].z = 0.0f;
-        verts[0].rhw = 1.0f;
-        verts[0].color = 0xff000000;
-        verts[0].u = 1.0f;
-        verts[0].v = 0.0f;
+        verts->x = 1.0f;
+        verts->y = cy - w;
+        verts->z = 0.0f;
+        verts->rhw = 1.0f;
+        verts->color = 0xff000000;
+        verts->u = 1.0f;
+        verts->v = 0.0f;
         verts[2].x = 1.0f;
         verts[2].y = cy + w;
         verts[2].z = 0.0f;
@@ -2205,13 +2185,13 @@ void G_IndicatorsClass::DrawAll()
                 h = screen_scale.x * 59.0f;
                 y = screen_size.y * .02;
                 x = (screen_size.x - w) * .5;
-                verts[0].x = x;
-                verts[0].y = y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = color;
-                verts[0].u = 0.0f;
-                verts[0].v = 0.0f;
+                verts->x = x;
+                verts->y = y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = color;
+                verts->u = 0.0f;
+                verts->v = 0.0f;
                 verts[1].x = x + w;
                 verts[1].y = y;
                 verts[1].z = 0.0f;
@@ -2239,13 +2219,13 @@ void G_IndicatorsClass::DrawAll()
                 h = screen_scale.x * 71.0f;
                 y = screen_size.y * .02;
                 x = (screen_size.x - w) * .5;
-                verts[0].x = x;
-                verts[0].y = y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = color;
-                verts[0].u = 0.0f;
-                verts[0].v = 61 / 256.0f;
+                verts->x = x;
+                verts->y = y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = color;
+                verts->u = 0.0f;
+                verts->v = 61 / 256.0f;
                 verts[1].x = x + w;
                 verts[1].y = y;
                 verts[1].z = 0.0f;
@@ -2273,13 +2253,13 @@ void G_IndicatorsClass::DrawAll()
                 h = screen_scale.x * 77.0f;
                 y = screen_size.y * .02;
                 x = (screen_size.x - w) * .5;
-                verts[0].x = x;
-                verts[0].y = y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = color;
-                verts[0].u = 130 / 256.0f;
-                verts[0].v = 62 / 256.0f;
+                verts->x = x;
+                verts->y = y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = color;
+                verts->u = 130 / 256.0f;
+                verts->v = 62 / 256.0f;
                 verts[1].x = x + w;
                 verts[1].y = y;
                 verts[1].z = 0.0f;
@@ -2307,13 +2287,13 @@ void G_IndicatorsClass::DrawAll()
                 h = screen_scale.x * 70.0f;
                 y = screen_size.y * .02;
                 x = (screen_size.x - w) * .5;
-                verts[0].x = x;
-                verts[0].y = y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = color;
-                verts[0].u = 48 / 256.0f;
-                verts[0].v = 149 / 256.0f;
+                verts->x = x;
+                verts->y = y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = color;
+                verts->u = 48 / 256.0f;
+                verts->v = 149 / 256.0f;
                 verts[1].x = x + w;
                 verts[1].y = y;
                 verts[1].z = 0.0f;
@@ -2346,13 +2326,13 @@ void G_IndicatorsClass::DrawAll()
                 float y = screen_scale.y * 92.0f;
                 float w = screen_scale.x * 128.0f;
                 float h = screen_scale.y * 16.0f;
-                verts[0].x = x;
-                verts[0].y = y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = 0xffffffff;
-                verts[0].u = 0.0f;
-                verts[0].v = 239 / 256.0f;
+                verts->x = x;
+                verts->y = y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = 0xffffffff;
+                verts->u = 0.0f;
+                verts->v = 239 / 256.0f;
                 verts[1].x = x + w;
                 verts[1].y = y;
                 verts[1].z = 0.0f;
@@ -2375,13 +2355,13 @@ void G_IndicatorsClass::DrawAll()
                 verts[3].u = 254 / 256.0f;
                 verts[3].v = 255 / 256.0f;
                 igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
-                verts[0].x = x;
-                verts[0].y = y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = 0xffffffff;
-                verts[0].u = 0.0f;
-                verts[0].v = 222 / 256.0f;
+                verts->x = x;
+                verts->y = y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = 0xffffffff;
+                verts->u = 0.0f;
+                verts->v = 222 / 256.0f;
                 // VC6 keeps the right edge in the FPU and reloads the rounded fraction for the texture.
                 const float &fill_fraction = (float)(progress * .95 + .03);
                 const float right = x + fill_fraction * screen_scale.x * 128.0f;
@@ -2405,8 +2385,7 @@ void G_IndicatorsClass::DrawAll()
                 verts[3].z = 0.0f;
                 verts[3].rhw = 1.0f;
                 verts[3].color = 0xffffffff;
-                verts[3].u = (float)(progress * .95 + .03) * 127.0f;
-                verts[3].u /= 128.0f;
+                verts[3].u = verts[1].u;
                 verts[3].v = 238 / 256.0f;
                 igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
             }
@@ -2420,13 +2399,13 @@ void G_IndicatorsClass::DrawAll()
             switch (mafiaLoadSave.settings.cursor)
             {
             case CURSOR_CROSSHAIR:
-                verts[0].x = screen_center.x + spread;
-                verts[0].y = screen_center.y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = 0xffffffff;
-                verts[0].u = 0.0f;
-                verts[0].v = 0.0f;
+                verts->x = screen_center.x + spread;
+                verts->y = screen_center.y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = 0xffffffff;
+                verts->u = 0.0f;
+                verts->v = 0.0f;
                 verts[1].x = (screen_center.x + size) + spread;
                 verts[1].y = screen_center.y;
                 verts[1].z = 0.0f;
@@ -2480,13 +2459,13 @@ void G_IndicatorsClass::DrawAll()
                 igraph->DrawPrimitiveList(PT_LINELIST, 4, verts, LS3D_STREAM_TLVERTEX);
                 break;
             case CURSOR_CENTER_POINT:
-                verts[0].x = screen_center.x;
-                verts[0].y = screen_center.y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = 0xffffffff;
-                verts[0].u = 0.0f;
-                verts[0].v = 0.0f;
+                verts->x = screen_center.x;
+                verts->y = screen_center.y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = 0xffffffff;
+                verts->u = 0.0f;
+                verts->v = 0.0f;
                 verts[1].x = screen_center.x + 1.0f;
                 verts[1].y = screen_center.y + 1.0f;
                 verts[1].z = 0.0f;
@@ -2498,13 +2477,13 @@ void G_IndicatorsClass::DrawAll()
                 igraph->DrawPrimitiveList(PT_LINELIST, 1, verts, LS3D_STREAM_TLVERTEX);
                 break;
             default:
-                verts[0].x = screen_center.x + spread;
-                verts[0].y = screen_center.y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = 0xffffffff;
-                verts[0].u = 0.0f;
-                verts[0].v = 0.0f;
+                verts->x = screen_center.x + spread;
+                verts->y = screen_center.y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = 0xffffffff;
+                verts->u = 0.0f;
+                verts->v = 0.0f;
                 verts[1].x = (screen_center.x + size) + spread;
                 verts[1].y = screen_center.y;
                 verts[1].z = 0.0f;
@@ -2607,13 +2586,13 @@ void G_IndicatorsClass::DrawAll()
             float h = screen_scale.y * 32.0f;
             if (gearing_mode)
             {
-                verts[0].x = x;
-                verts[0].y = y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = 0xffffffff;
-                verts[0].u = 0.0f;
-                verts[0].v = 0.0f;
+                verts->x = x;
+                verts->y = y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = 0xffffffff;
+                verts->u = 0.0f;
+                verts->v = 0.0f;
                 verts[1].x = x + w;
                 verts[1].y = y;
                 verts[1].z = 0.0f;
@@ -2638,13 +2617,13 @@ void G_IndicatorsClass::DrawAll()
             }
             else
             {
-                verts[0].x = x;
-                verts[0].y = y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = 0xffffffff;
-                verts[0].u = .5f;
-                verts[0].v = 0.0f;
+                verts->x = x;
+                verts->y = y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = 0xffffffff;
+                verts->u = .5f;
+                verts->v = 0.0f;
                 verts[1].x = x + w;
                 verts[1].y = y;
                 verts[1].z = 0.0f;
@@ -2675,13 +2654,13 @@ void G_IndicatorsClass::DrawAll()
                 float y = pravyOkraj.y - screen_scale.y * 41.0f;
                 float w = screen_scale.x * 16.0f;
                 float h = screen_scale.y * 16.0f;
-                verts[0].x = x;
-                verts[0].y = y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = 0xffffffff;
-                verts[0].u = 0.0f;
-                verts[0].v = 0.0f;
+                verts->x = x;
+                verts->y = y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = 0xffffffff;
+                verts->u = 0.0f;
+                verts->v = 0.0f;
                 verts[1].x = x + w;
                 verts[1].y = y;
                 verts[1].z = 0.0f;
@@ -2714,13 +2693,13 @@ void G_IndicatorsClass::DrawAll()
             float y = pravyOkraj.y - screen_scale.y * 32.0f;
             float w = screen_scale.x * 63.0f;
             float h = screen_scale.y * 23.0f;
-            verts[0].x = x;
-            verts[0].y = y;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0xffffffff;
-            verts[0].u = 0.0f;
-            verts[0].v = 48 / 256.0f;
+            verts->x = x;
+            verts->y = y;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0xffffffff;
+            verts->u = 0.0f;
+            verts->v = 48 / 256.0f;
             verts[1].x = x + w;
             verts[1].y = y;
             verts[1].z = 0.0f;
@@ -2744,13 +2723,13 @@ void G_IndicatorsClass::DrawAll()
             verts[3].v = 72 / 256.0f;
             igraph->SetTexture(texture_int);
             igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
-            verts[0].x = x;
-            verts[0].y = y;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0xffffffff;
-            verts[0].u = 0.0f;
-            verts[0].v = 24 / 256.0f;
+            verts->x = x;
+            verts->y = y;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0xffffffff;
+            verts->u = 0.0f;
+            verts->v = 24 / 256.0f;
             verts[1].x = x + (float)(car_damage * .95 + .03) * screen_scale.x * 63.0f;
             verts[1].y = y;
             verts[1].z = 0.0f;
@@ -2823,13 +2802,13 @@ void G_IndicatorsClass::DrawAll()
             float y = (float)(552 - rows * 26) * screen_scale.y;
             float sx = screen_scale.x * 33.0f;
             float sy = screen_scale.y * 33.0f;
-            verts[0].x = x;
-            verts[0].y = y;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = color;
-            verts[0].u = 1 / 256.0f;
-            verts[0].v = 113 / 256.0f;
+            verts->x = x;
+            verts->y = y;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = color;
+            verts->u = 1 / 256.0f;
+            verts->v = 113 / 256.0f;
             verts[1].x = x + sx;
             verts[1].y = y;
             verts[1].z = 0.0f;
@@ -2874,13 +2853,13 @@ void G_IndicatorsClass::DrawAll()
         {
             S_vector2 pos = levyOkraj + S_vector2(250.0f, 500.0f) * screen_scale;
             S_vector2 size = S_vector2(300.0f, 10.0f) * screen_scale;
-            verts[0].x = pos.x - 2.0f;
-            verts[0].y = pos.y - 2.0f;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0xffffffff;
-            verts[0].u = 0.0f;
-            verts[0].v = 0.0f;
+            verts->x = pos.x - 2.0f;
+            verts->y = pos.y - 2.0f;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0xffffffff;
+            verts->u = 0.0f;
+            verts->v = 0.0f;
             verts[1].x = pos.x + size.x + 1.0f;
             verts[1].y = pos.y - 2.0f;
             verts[1].z = 0.0f;
@@ -2912,13 +2891,13 @@ void G_IndicatorsClass::DrawAll()
             igraph->SetTexture(NULL);
             igraph->DrawPrimitiveList(PT_LINESTRIP, 4, verts, LS3D_STREAM_TLVERTEX);
             size.x *= thief_indicator;
-            verts[0].x = pos.x;
-            verts[0].y = pos.y;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0xdf3f0000;
-            verts[0].u = 0.0f;
-            verts[0].v = 0.0f;
+            verts->x = pos.x;
+            verts->y = pos.y;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0xdf3f0000;
+            verts->u = 0.0f;
+            verts->v = 0.0f;
             verts[2].x = pos.x;
             verts[2].y = pos.y + size.y;
             verts[2].z = 0.0f;
@@ -2948,13 +2927,13 @@ void G_IndicatorsClass::DrawAll()
         {
             S_vector2 pos = levyOkraj + S_vector2(350.0f, 20.0f) * screen_scale;
             S_vector2 size = S_vector2(100.0f, 8.0f) * screen_scale;
-            verts[0].x = pos.x - 2.0f;
-            verts[0].y = pos.y - 2.0f;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0xffffffff;
-            verts[0].u = 0.0f;
-            verts[0].v = 0.0f;
+            verts->x = pos.x - 2.0f;
+            verts->y = pos.y - 2.0f;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0xffffffff;
+            verts->u = 0.0f;
+            verts->v = 0.0f;
             verts[1].x = pos.x + size.x + 1.0f;
             verts[1].y = pos.y - 2.0f;
             verts[1].z = 0.0f;
@@ -2986,13 +2965,13 @@ void G_IndicatorsClass::DrawAll()
             igraph->SetTexture(NULL);
             igraph->DrawPrimitiveList(PT_LINESTRIP, 4, verts, LS3D_STREAM_TLVERTEX);
             size.x *= refulling_indicator;
-            verts[0].x = pos.x;
-            verts[0].y = pos.y;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0xdf3f0000;
-            verts[0].u = 0.0f;
-            verts[0].v = 0.0f;
+            verts->x = pos.x;
+            verts->y = pos.y;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0xdf3f0000;
+            verts->u = 0.0f;
+            verts->v = 0.0f;
             verts[2].x = pos.x;
             verts[2].y = pos.y + size.y;
             verts[2].z = 0.0f;
@@ -3047,21 +3026,25 @@ void G_IndicatorsClass::DrawAll()
     {
         // The radar: the cars, the things and the road's edges around the player's car (or the camera), turned with the
         // camera, inside radarclp.bmp's frame
+
         if (show_flags & INDF_RADAR)
         {
-            LS3D_VIEWPORT vp = *igraph->GetViewPort();
+            // This ends the panel's lifetime. Later draws use the radar batch's vertex array.
+            S_radar_batch &radar = *new (storage.data) S_radar_batch;
+            verts = radar.quads;
+            radar.saved_viewport = *igraph->GetViewPort();
             int use_zb = driver->GetState(RS_USEZB);
             driver->SetState(RS_USEZB, 1);
             igraph->SetState(DXS_ZFUNC, ZFUNC_ALWAYS);
             S_vector2 pos = levyOkraj + screen_scale * 29.0f;
             S_vector2 size = screen_scale * 144.0f;
-            verts[0].x = pos.x;
-            verts[0].y = pos.y;
-            verts[0].z = .5f;
-            verts[0].rhw = .2f;
-            verts[0].color = 0xbfffffff;
-            verts[0].u = 1 / 256.0f;
-            verts[0].v = 148 / 256.0f;
+            verts->x = pos.x;
+            verts->y = pos.y;
+            verts->z = .5f;
+            verts->rhw = .2f;
+            verts->color = 0xbfffffff;
+            verts->u = 1 / 256.0f;
+            verts->v = 148 / 256.0f;
             verts[1].x = pos.x + size.x;
             verts[1].y = pos.y;
             verts[1].z = .5f;
@@ -3086,13 +3069,13 @@ void G_IndicatorsClass::DrawAll()
             igraph->SetTexture(texture_int2);
             igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
             // The frame, at the front of the z-buffer: what is drawn behind it doesn't show
-            verts[0].x = pos.x;
-            verts[0].y = pos.y;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0x1000000;
-            verts[0].u = 0.0f;
-            verts[0].v = 0.0f;
+            verts->x = pos.x;
+            verts->y = pos.y;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0x1000000;
+            verts->u = 0.0f;
+            verts->v = 0.0f;
             verts[1].x = pos.x + size.x;
             verts[1].y = pos.y;
             verts[1].z = 0.0f;
@@ -3116,18 +3099,17 @@ void G_IndicatorsClass::DrawAll()
             verts[3].v = 1.0f;
             igraph->SetTexture(textureRadarClip);
             igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
-            LS3D_VIEWPORT radar_vp;
-            radar_vp.x = (int)(pos.x + 2.0f);
-            radar_vp.y = (int)(pos.y + 2.0f);
-            radar_vp.width = (int)(size.x - 4.0f);
-            radar_vp.height = (int)(size.y - 4.0f);
-            radar_vp.min_z = 0.0f;
-            radar_vp.max_z = 1.0f;
-            igraph->SetViewPort(&radar_vp);
+            radar.viewport.x = (int)(pos.x + 2.0f);
+            radar.viewport.y = (int)(pos.y + 2.0f);
+            radar.viewport.width = (int)(size.x - 4.0f);
+            radar.viewport.height = (int)(size.y - 4.0f);
+            radar.viewport.min_z = 0.0f;
+            radar.viewport.max_z = 1.0f;
+            igraph->SetViewPort(&radar.viewport);
             // The world turned with the camera's direction in the ground plane, around the player's car
             S_vector dir = act_mission->GetScene()->GetActiveCamera()->GetWorldDir();
             dir.y = 0.0f;
-            S_matrix m;
+            S_matrix &m = radar.view;
             m.Identity();
             m.SetDir(dir);
             if (radar_player_car)
@@ -3137,15 +3119,14 @@ void G_IndicatorsClass::DrawAll()
             center = S_vector(pos.x + size.x * .5, 0.0f, pos.y + size.y * .5);
             igraph->SetTexture(NULL);
             igraph->SetState(DXS_ZFUNC, ZFUNC_LESS_EQUAL);
-            S_matrix mat;
-            S_vector corners[8];
+            S_vector *corners = radar.corners;
             // Each car's box from above: the player's, and the others while their frames are on
             for (G_RadarCar *rc = radar_cars.begin(); rc < radar_cars.end(); rc++)
             {
                 uint color = rc->color;
                 if (radar_player_car == rc->car || rc->car->frame->IsOn())
                 {
-                    mat = rc->car->frame->GetLocalMatrix() * m;
+                    radar.item_matrix = rc->car->frame->GetLocalMatrix() * m;
                     S_vector min = -rc->car->GetVehiclePivotPos(false);
                     S_vector max = rc->car->GetVehicleSize(false) - rc->car->GetVehiclePivotPos(false);
                     S_vector *c = corners;
@@ -3164,14 +3145,14 @@ void G_IndicatorsClass::DrawAll()
                         }
                     }
                     for (int k = 0; k < 8; k++)
-                        corners[k] = center - (corners[k] * mat) * S_vector(-radar_scale, 0.0f, radar_scale);
-                    verts[0].x = corners[0].x;
-                    verts[0].y = corners[0].z;
-                    verts[0].z = .2f;
-                    verts[0].rhw = .5f;
-                    verts[0].color = color;
-                    verts[0].u = 0.0f;
-                    verts[0].v = 0.0f;
+                        corners[k] = center - (corners[k] * radar.item_matrix) * S_vector(-radar_scale, 0.0f, radar_scale);
+                    verts->x = corners[0].x;
+                    verts->y = corners[0].z;
+                    verts->z = .2f;
+                    verts->rhw = .5f;
+                    verts->color = color;
+                    verts->u = 0.0f;
+                    verts->v = 0.0f;
                     verts[2].x = corners[1].x;
                     verts[2].y = corners[1].z;
                     verts[2].z = .2f;
@@ -3200,7 +3181,7 @@ void G_IndicatorsClass::DrawAll()
             for (G_RadarItem *ri = radar_items.begin(); ri < radar_items.end(); ri++)
             {
                 uint color = ri->color;
-                mat = *ri->object->matrix * m;
+                radar.item_matrix = *ri->object->matrix * m;
                 const I3D_bbox &bb = (const I3D_bbox &)ri->object->bbox;
                 const S_vector &min = bb.min, &max = bb.max;
                 S_vector *c = corners;
@@ -3219,14 +3200,14 @@ void G_IndicatorsClass::DrawAll()
                     }
                 }
                 for (int k = 0; k < 8; k++)
-                    corners[k] = center - (corners[k] * mat) * S_vector(-radar_scale, 0.0f, radar_scale);
-                verts[0].x = corners[0].x;
-                verts[0].y = corners[0].z;
-                verts[0].z = .2f;
-                verts[0].rhw = .5f;
-                verts[0].color = color;
-                verts[0].u = 0.0f;
-                verts[0].v = 0.0f;
+                    corners[k] = center - (corners[k] * radar.item_matrix) * S_vector(-radar_scale, 0.0f, radar_scale);
+                verts->x = corners[0].x;
+                verts->y = corners[0].z;
+                verts->z = .2f;
+                verts->rhw = .5f;
+                verts->color = color;
+                verts->u = 0.0f;
+                verts->v = 0.0f;
                 verts[2].x = corners[1].x;
                 verts[2].y = corners[1].z;
                 verts[2].z = .2f;
@@ -3255,16 +3236,16 @@ void G_IndicatorsClass::DrawAll()
             if (show_flags & INDF_COMPASS && compass_destination)
             {
                 for (int k = 0; k < 8; k++)
-                    corners[k] = center - (corners[k] * mat) * S_vector(-radar_scale, 0.0f, radar_scale);
+                    corners[k] = center - (corners[k] * radar.item_matrix) * S_vector(-radar_scale, 0.0f, radar_scale);
                 S_vector p = center - (compass_destination->GetWorldPos() * m) *
                     S_vector(-radar_scale, 0.0f, radar_scale);
-                verts[0].x = p.x - screen_scale.x * 5.0f;
-                verts[0].y = p.z;
-                verts[0].z = .2f;
-                verts[0].rhw = .5f;
-                verts[0].color = 0xffff0000;
-                verts[0].u = 0.0f;
-                verts[0].v = 0.0f;
+                verts->x = p.x - screen_scale.x * 5.0f;
+                verts->y = p.z;
+                verts->z = .2f;
+                verts->rhw = .5f;
+                verts->color = 0xffff0000;
+                verts->u = 0.0f;
+                verts->v = 0.0f;
                 verts[1].x = p.x + screen_scale.x * 5.0f + 1.0f;
                 verts[1].y = p.z;
                 verts[1].z = .2f;
@@ -3307,7 +3288,7 @@ void G_IndicatorsClass::DrawAll()
                 }
                 igraph->DrawPrimitiveList(PT_LINESTRIP, _VtxNumOfRightEdge - 1, _VtxRightEdge, LS3D_STREAM_TLVERTEX);
             }
-            igraph->SetViewPort(&vp);
+            igraph->SetViewPort(&radar.saved_viewport);
             driver->SetState(RS_USEZB, use_zb);
         }
         // The compass: a dial with a needle pointing to compass_destination, as seen in the camera's direction
@@ -3325,13 +3306,13 @@ void G_IndicatorsClass::DrawAll()
             // (the dial's place is written as a product with the origin, which keeps its operator call and its constant)
             S_vector2 pos = levyOkraj + S_vector2(0.0f, 0.0f) * screen_scale;
             S_vector2 size = screen_scale * 50.0f;
-            verts[0].x = pos.x;
-            verts[0].y = pos.y;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0xffffffff;
-            verts[0].u = 187 / 256.0f;
-            verts[0].v = 172 / 256.0f;
+            verts->x = pos.x;
+            verts->y = pos.y;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0xffffffff;
+            verts->u = 187 / 256.0f;
+            verts->v = 172 / 256.0f;
             verts[1].x = pos.x + size.x;
             verts[1].y = pos.y;
             verts[1].z = 0.0f;
@@ -3364,13 +3345,13 @@ void G_IndicatorsClass::DrawAll()
             S_vector2 p1 = center - along * 20.0f - across * 5.0f;
             S_vector2 p2 = center + along * 20.0f + across * 5.0f;
             S_vector2 p3 = center + along * 20.0f - across * 5.0f;
-            verts[0].x = p0.x;
-            verts[0].y = p0.y;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0xffffffff;
-            verts[0].u = 12 / 256.0f;
-            verts[0].v = 212 / 256.0f;
+            verts->x = p0.x;
+            verts->y = p0.y;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0xffffffff;
+            verts->u = 12 / 256.0f;
+            verts->v = 212 / 256.0f;
             verts[1].x = p1.x;
             verts[1].y = p1.y;
             verts[1].z = 0.0f;
@@ -3400,26 +3381,31 @@ void G_IndicatorsClass::DrawAll()
         // pointing to it
         if (show_flags & INDF_MAP && map_enabled)
         {
-            S_vector dir, pos;
+            struct S_map_position
+            {
+                S_vector world;
+                S_vector2 map;
+            } player;
+            S_vector2 &map_pos = player.map;
+            S_vector dir;
             C_car *car = act_mission->GetGame()->camera.car;
             if (car)
             {
                 dir = car->GetDir();
-                pos = car->GetPos();
+                player.world = car->GetPos();
             }
             else
             {
                 dir = act_mission->GetScene()->GetActiveCamera()->GetWorldDir();
-                pos = act_mission->GetScene()->GetActiveCamera()->GetWorldPos();
+                player.world = act_mission->GetScene()->GetActiveCamera()->GetWorldPos();
             }
             // The world's x and z on the map texture, 0 to 1
             // As for the destination, keep X on the x87 stack until the offset is added (0x5ff5ad).
-            pos *= S_vector(.00022986f, 0.0f, -.00050728f);
-            pos += S_vector(.7346424f, 0.0f, .470246f);
+            player.world *= S_vector(.00022986f, 0.0f, -.00050728f);
+            player.world += S_vector(.7346424f, 0.0f, .470246f);
             dir.y = 0.0f;
             dir.Normalize();
-            S_vector2 map_pos;
-            map_pos = S_vector2(pos.x, pos.z);
+            map_pos = S_vector2(player.world.x, player.world.z);
             bool inside = true;
             if (map_pos.x < 0.0f)
             {
@@ -3466,13 +3452,13 @@ void G_IndicatorsClass::DrawAll()
             size = pravyOkraj - levyOkraj;
             S_vector2 tl = levyOkraj + S_vector2(size.x * .1f, size.y * .13f);
             S_vector2 br = levyOkraj + S_vector2(size.x * .9f, size.y * .87f);
-            verts[0].x = tl.x;
-            verts[0].y = tl.y;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0x7fffffff;
-            verts[0].u = corner.x;
-            verts[0].v = corner.y;
+            verts->x = tl.x;
+            verts->y = tl.y;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0x7fffffff;
+            verts->u = corner.x;
+            verts->v = corner.y;
             verts[1].x = br.x;
             verts[1].y = tl.y;
             verts[1].z = 0.0f;
@@ -3497,13 +3483,13 @@ void G_IndicatorsClass::DrawAll()
             igraph->SetTexture(texture_map);
             igraph->DrawPrimitiveList(PT_TRIANGLESTRIP, 2, verts, LS3D_STREAM_TLVERTEX);
             // Its frame, two black rectangles one pixel apart
-            verts[0].x = tl.x - 1.0f;
-            verts[0].y = tl.y - 1.0f;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0xff000000;
-            verts[0].u = 0.0f;
-            verts[0].v = 0.0f;
+            verts->x = tl.x - 1.0f;
+            verts->y = tl.y - 1.0f;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0xff000000;
+            verts->u = 0.0f;
+            verts->v = 0.0f;
             verts[1].x = tl.x - 1.0f;
             verts[1].y = br.y;
             verts[1].z = 0.0f;
@@ -3581,13 +3567,13 @@ void G_IndicatorsClass::DrawAll()
                 S_vector2 p0 = c + b - a;
                 S_vector2 p1 = c - b - a;
                 S_vector2 p2 = c + a + a;
-                verts[0].x = p0.x;
-                verts[0].y = p0.y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = 0xffffff3f;
-                verts[0].u = 0.0f;
-                verts[0].v = 0.0f;
+                verts->x = p0.x;
+                verts->y = p0.y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = 0xffffff3f;
+                verts->u = 0.0f;
+                verts->v = 0.0f;
                 verts[1].x = p1.x;
                 verts[1].y = p1.y;
                 verts[1].z = 0.0f;
@@ -3604,13 +3590,13 @@ void G_IndicatorsClass::DrawAll()
                 verts[2].v = 0.0f;
                 igraph->SetTexture(NULL);
                 igraph->DrawPrimitiveList(PT_TRIANGLELIST, 1, verts, LS3D_STREAM_TLVERTEX);
-                verts[0].x = p0.x;
-                verts[0].y = p0.y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = 0x7f000000;
-                verts[0].u = 0.0f;
-                verts[0].v = 0.0f;
+                verts->x = p0.x;
+                verts->y = p0.y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = 0x7f000000;
+                verts->u = 0.0f;
+                verts->v = 0.0f;
                 verts[1].x = p1.x;
                 verts[1].y = p1.y;
                 verts[1].z = 0.0f;
@@ -3678,13 +3664,13 @@ void G_IndicatorsClass::DrawAll()
                 {
                     // The marker, a square of 20 pixels from the dials' texture
                     float r = screen_scale.y * 10.0f;
-                    verts[0].x = m.x - r;
-                    verts[0].y = m.y - r;
-                    verts[0].z = 0.0f;
-                    verts[0].rhw = 1.0f;
-                    verts[0].color = 0xbfffffff;
-                    verts[0].u = 64 / 256.0f;
-                    verts[0].v = 116 / 256.0f;
+                    verts->x = m.x - r;
+                    verts->y = m.y - r;
+                    verts->z = 0.0f;
+                    verts->rhw = 1.0f;
+                    verts->color = 0xbfffffff;
+                    verts->u = 64 / 256.0f;
+                    verts->v = 116 / 256.0f;
                     verts[2].x = m.x - r;
                     verts[2].y = m.y + r;
                     verts[2].z = 0.0f;
@@ -3712,7 +3698,7 @@ void G_IndicatorsClass::DrawAll()
                 else
                 {
                     // An arrow at the edge, pointing from the player to the destination
-                    dir = dest_pos - pos;
+                    dir = dest_pos - player.world;
                     dir.y = 0.0f;
                     dir.Normalize();
                     S_vector2 d(dir.x, dir.z), n;
@@ -3731,13 +3717,13 @@ void G_IndicatorsClass::DrawAll()
                     #pragma inline_depth(0)
                     S_vector2 q2 = m + a + a;
                     #pragma inline_depth()
-                    verts[0].x = q0.x;
-                    verts[0].y = q0.y;
-                    verts[0].z = 0.0f;
-                    verts[0].rhw = 1.0f;
-                    verts[0].color = 0xff40aef9;
-                    verts[0].u = 0.0f;
-                    verts[0].v = 0.0f;
+                    verts->x = q0.x;
+                    verts->y = q0.y;
+                    verts->z = 0.0f;
+                    verts->rhw = 1.0f;
+                    verts->color = 0xff40aef9;
+                    verts->u = 0.0f;
+                    verts->v = 0.0f;
                     verts[1].x = q1.x;
                     verts[1].y = q1.y;
                     verts[1].z = 0.0f;
@@ -3754,13 +3740,13 @@ void G_IndicatorsClass::DrawAll()
                     verts[2].v = 0.0f;
                     igraph->SetTexture(NULL);
                     igraph->DrawPrimitiveList(PT_TRIANGLELIST, 1, verts, LS3D_STREAM_TLVERTEX);
-                    verts[0].x = q0.x;
-                    verts[0].y = q0.y;
-                    verts[0].z = 0.0f;
-                    verts[0].rhw = 1.0f;
-                    verts[0].color = 0x7f000000;
-                    verts[0].u = 0.0f;
-                    verts[0].v = 0.0f;
+                    verts->x = q0.x;
+                    verts->y = q0.y;
+                    verts->z = 0.0f;
+                    verts->rhw = 1.0f;
+                    verts->color = 0x7f000000;
+                    verts->u = 0.0f;
+                    verts->v = 0.0f;
                     verts[1].x = q1.x;
                     verts[1].y = q1.y;
                     verts[1].z = 0.0f;
@@ -3807,13 +3793,13 @@ void G_IndicatorsClass::DrawAll()
                 // Matching both flag pairs keeps the intro subtitle scale in the original order at 0x6014c5.
                 const float &u = race_start_flag & 1 ? .5f : 0.0f;
                 const float &v = race_start_flag & 2 ? .5f : 0.0f;
-                verts[0].x = pos.x;
-                verts[0].y = pos.y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = color;
-                verts[0].u = u;
-                verts[0].v = v;
+                verts->x = pos.x;
+                verts->y = pos.y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = color;
+                verts->u = u;
+                verts->v = v;
                 verts[1].x = pos.x + size.x;
                 verts[1].y = pos.y;
                 verts[1].z = 0.0f;
@@ -3852,13 +3838,13 @@ void G_IndicatorsClass::DrawAll()
                 pos.x -= size.x * .5;
                 const float &u = race_start_flag_last & 1 ? .5f : 0.0f;
                 const float &v = race_start_flag_last & 2 ? .5f : 0.0f;
-                verts[0].x = pos.x;
-                verts[0].y = pos.y;
-                verts[0].z = 0.0f;
-                verts[0].rhw = 1.0f;
-                verts[0].color = color;
-                verts[0].u = u;
-                verts[0].v = v;
+                verts->x = pos.x;
+                verts->y = pos.y;
+                verts->z = 0.0f;
+                verts->rhw = 1.0f;
+                verts->color = color;
+                verts->u = u;
+                verts->v = v;
                 verts[1].x = pos.x + size.x;
                 verts[1].y = pos.y;
                 verts[1].z = 0.0f;
@@ -3911,13 +3897,13 @@ void G_IndicatorsClass::DrawAll()
         {
             S_vector2 pos = levyOkraj + S_vector2(272.0f, 100.0f) * screen_scale;
             S_vector2 size = S_vector2(256.0f, 128.0f) * screen_scale;
-            verts[0].x = pos.x;
-            verts[0].y = pos.y;
-            verts[0].z = 0.0f;
-            verts[0].rhw = 1.0f;
-            verts[0].color = 0x7fffffff;
-            verts[0].u = 0.0f;
-            verts[0].v = 0.0f;
+            verts->x = pos.x;
+            verts->y = pos.y;
+            verts->z = 0.0f;
+            verts->rhw = 1.0f;
+            verts->color = 0x7fffffff;
+            verts->u = 0.0f;
+            verts->v = 0.0f;
             verts[1].x = pos.x + size.x;
             verts[1].y = pos.y;
             verts[1].z = 0.0f;
@@ -3948,13 +3934,13 @@ void G_IndicatorsClass::DrawAll()
     {
         S_vector2 pos = S_vector2(687.0f, 20.0f) * screen_scale;
         S_vector2 size = S_vector2(93.0f, 128.0f) * screen_scale;
-        verts[0].x = pos.x;
-        verts[0].y = pos.y;
-        verts[0].z = 0.0f;
-        verts[0].rhw = 1.0f;
-        verts[0].color = 0xffffffff;
-        verts[0].u = 0.0f;
-        verts[0].v = 0.0f;
+        verts->x = pos.x;
+        verts->y = pos.y;
+        verts->z = 0.0f;
+        verts->rhw = 1.0f;
+        verts->color = 0xffffffff;
+        verts->u = 0.0f;
+        verts->v = 0.0f;
         verts[1].x = pos.x + size.x;
         verts[1].y = pos.y;
         verts[1].z = 0.0f;
@@ -3983,13 +3969,13 @@ void G_IndicatorsClass::DrawAll()
     // (PS2's the same), the others' 0, 1, 3, 2.
     if (show_flags & INDF_FADE)
     {
-        verts[0].x = 0.0f;
-        verts[0].y = 0.0f;
-        verts[0].z = 0.0f;
-        verts[0].rhw = 1.0f;
-        verts[0].color = fade_color;
-        verts[0].u = 0.0f;
-        verts[0].v = 0.0f;
+        verts->x = 0.0f;
+        verts->y = 0.0f;
+        verts->z = 0.0f;
+        verts->rhw = 1.0f;
+        verts->color = fade_color;
+        verts->u = 0.0f;
+        verts->v = 0.0f;
         verts[2].x = 0.0f;
         verts[2].y = screen_size.y + 1.0f;
         verts[2].z = 0.0f;
