@@ -366,10 +366,11 @@ struct S_vector {
     }
 
 #ifdef GAME_S_VECTOR_NORMALIZE_WHEEL
-    // At 0x4e8621 the steering axis is squared component by component in X, Y, Z order.
+    // Save X before reading Y from the steering matrix at 0x4e8621.
     __forceinline void NormalizeWheelAxis()
     {
-        float sq = x * x;
+        const float first_x = x;
+        float sq = first_x * x;
         sq += y * y;
         sq += z * z;
         if (fabs(sq - 1.0f) < MRG_ZERO)
