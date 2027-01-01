@@ -1295,8 +1295,8 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     if (obj2 && obj != obj2) {
         if (obstacle) {
             for (i = 0; i < evading.size(); i++) {
-                if (evading[i].actor == obstacle) {
-                    if (evading[i].side == AIEVADE_LEFT) {
+                if (GetEvading()[i].actor == obstacle) {
+                    if (GetEvading()[i].side == AIEVADE_LEFT) {
                         if (obj->owner)
                             obj->owner->GetBoundPoints2D(pts, obj->frame);
                         else
@@ -1373,19 +1373,20 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     bool blk_min = false;
     C_web_node *prev = &act_mission->GetWebPath()->nodes[nodes[node_index - 1].web_node];
     C_web_node *cur = &act_mission->GetWebPath()->nodes[nodes[node_index].web_node];
+    // The shoulder and the visibility endpoints share the slot at ESP+0x40.
     // Aim both visibility rays half a unit above the selected object's frame (0x4fe257 and 0x4fe356).
     if (!isInConnection(S_vector(prev->pos), S_vector(cur->pos), pts[max_i], (float)prev->GetWidth() * .01f,
             (float)cur->GetWidth() * .01f)) {
-        S_vector dv;
-        dv = S_vector(pts[max_i].x, obstacle_y + .5f, pts[max_i].y);
+        side = S_vector(pts[max_i].x, obstacle_y + .5f, pts[max_i].y);
+        S_vector dv = side;
         dv -= from;
         if (gifCollision.TestLineHStatic(from, dv, NULL, NULL, 0))
             blk_max = true;
     }
     if (!isInConnection(S_vector(prev->pos), S_vector(cur->pos), pts[rays.min_i], (float)prev->GetWidth() * .01f,
             (float)cur->GetWidth() * .01f)) {
-        S_vector dv;
-        dv = S_vector(pts[rays.min_i].x, obstacle_y + .5f, pts[rays.min_i].y);
+        side = S_vector(pts[rays.min_i].x, obstacle_y + .5f, pts[rays.min_i].y);
+        S_vector dv = side;
         dv -= from;
         if (gifCollision.TestLineHStatic(from, dv, NULL, NULL, 0))
             blk_min = true;
@@ -1733,8 +1734,9 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
             return;
 
         float ey = hit_y + 0.5f;
-        bool blocked_a = false;
+        // At 0x4ff55c VC6 clears the first flag with an immediate.
         bool blocked_b = false;
+        bool blocked_a = false;
         probe.x = points[sides.imax].x;
         probe.y = ey;
         probe.z = points[sides.imax].y;
@@ -2091,7 +2093,6 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
     bool max_blocked = false;
     bool min_blocked = false;
     C_web_node *wnode = &act_mission->GetWebPath()->GetNode(nodes[0].web_node);
-    uint idx;
     if (!isInCheckpoint(wnode->GetPos(), points[rays.max_idx], wnode->GetWidth() * 0.01f)) {
         probe.x = points[rays.max_idx].x;
         probe.y = obj_y + 0.5f;
@@ -2099,7 +2100,9 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
         if (gifCollision.TestLineHStatic(from, probe - from, NULL, NULL, 0))
             max_blocked = true;
     }
-    if (!isInCheckpoint(wnode->GetPos(), points[rays.min_idx], wnode->GetWidth() * 0.01f)) {
+    // Keep the smaller-angle index through the second visibility check (0x500896).
+    uint idx = rays.min_idx;
+    if (!isInCheckpoint(wnode->GetPos(), points[idx], wnode->GetWidth() * 0.01f)) {
         probe.x = points[rays.min_idx].x;
         probe.y = obj_y + 0.5f;
         probe.z = points[rays.min_idx].y;
@@ -2107,9 +2110,7 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
             min_blocked = true;
     }
     if (max_blocked) {
-        if (!min_blocked) {
-            idx = rays.min_idx;
-        } else {
+        if (min_blocked) {
             int delay = 15000;
             if (owner && owner->GetType() == ACTOR_ENTITY) {
                 ((C_entity *)owner)->Event(act, ENTITY_EVENT_STEP_AWAY, 0);
