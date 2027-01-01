@@ -484,7 +484,9 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
                 src = &rn->nodes[(*path)[ends[k]].road_node & NEARNODE_INDEX].pos;
             else
                 src = &rn->crossings[(*path)[ends[k]].road_node].pos;
-            S_vector p = *src;
+            // Project X and Z through the FPU (0x4ac779 and 0x4ac796).
+            S_vector p;
+            p = *src;
             pts[k] = S_vector2(p.x, p.z);
         }
         S_vector2 dv;
@@ -526,10 +528,13 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
     {
         if (!(*path)[i].fixed && i < path->size() - 2)
         {
-            S_vector2 v[5];
             S_vector p = (*path)[i - 1].pos[(*path)[i - 1].cur_lane];
+            S_vector2 v[5];
             v[0] = S_vector2(p.x, p.z);
-            v[1] = S_vector2(elems[slot]->driver->end_dir.x, elems[slot]->driver->end_dir.y);
+            // The two words of the saved heading are copied directly at 0x4aca4f.
+            S_vector2 heading;
+            heading = elems[slot]->driver->GetEndDir();
+            v[1] = heading;
             for (k = 0; k < (*path)[i + 1].num_lanes; k++)
             {
                 p = elems[slot]->driver->path[i + 1].pos[k];
@@ -598,7 +603,7 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
     }
 }
 
-// Pick the next free car of this model and enforce the limits for police and gangsters.
+// Pick the next free car of this model and check the police limit.
 inline bool C_traffic_car::ChoosePooledCar(int slot)
 {
     int k;
@@ -635,11 +640,6 @@ inline bool C_traffic_car::ChoosePooledCar(int slot)
         name_order_index = 0;
     S_ELEMENT *&entry = elems[slot];
     if (elems[slot]->police && num_active + chlupac_count >= num_elems)
-    {
-        entry = NULL;
-        return false;
-    }
-    if (elems[slot]->mafia && num_active + mafian_count >= num_elems)
     {
         entry = NULL;
         return false;
@@ -682,8 +682,17 @@ bool C_traffic_car::ActivateElems(bool update, int index)
             index = 0;
             v_elems_external.erase(v_elems_external.begin() + ext);
         }
-        else if (!ChoosePooledCar(slot))
-            return true;
+        else
+        {
+            if (!ChoosePooledCar(slot))
+                return true;
+            // Pool rejections clear the slot separately at 0x4abba3 and 0x4abbd0.
+            if (elems[slot]->mafia && num_active + mafian_count >= num_elems)
+            {
+                elems[slot] = NULL;
+                return true;
+            }
+        }
     }
     else
         slot = index;
@@ -817,9 +826,10 @@ bool C_traffic_car::ActivateElems(bool update, int index)
                     // Both unit vectors sum the squared components in X, Y, Z order.
                     S_vector back = dir;
                     back.NormalizeStepwise();
-                    S_vector front;
-                    front = elems[slot]->car->ai_point_front;
-                    S_vector rear = elems[slot]->car->ai_point_back;
+                    const S_vector &point_front = elems[slot]->car->ai_point_front;
+                    S_vector front = point_front;
+                    const S_vector &point_rear = elems[slot]->car->ai_point_back;
+                    S_vector rear = point_rear;
                     back *= -front.z;
                     float total = 0.0f;
                     for (uint k = 2; k < elems[slot]->driver->path.size() - 1; k++)
@@ -859,7 +869,9 @@ bool C_traffic_car::ActivateElems(bool update, int index)
                                 {
                                     if (v_elems[k]->active && v_elems[k]->frame)
                                     {
-                                        S_vector off = pos - v_elems[k]->frame->GetPos();
+                                        I3D_frame *frame = v_elems[k]->frame;
+                                        S_vector other = frame->GetPos();
+                                        S_vector off = pos - other;
                                         if (off.Magnitude2ZYX() <= clear_2)
                                         {
                                             S_vector local;
