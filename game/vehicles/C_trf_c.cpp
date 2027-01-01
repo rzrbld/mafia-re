@@ -458,13 +458,13 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
         }
         else if (i == path->size() - 1)
         {
-            ends[0] = i - 1;
             ends[1] = i;
+            ends[0] = i - 1;
         }
         else
         {
-            ends[0] = i - 1;
             ends[1] = i + 1;
+            ends[0] = i - 1;
         }
         if ((*path)[i].road_node & NEARNODE_FLAG)
             (*path)[i].fixed = true;
@@ -477,17 +477,18 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
             dd = rn->nodes[prev].pos - rn->nodes[nb & NEARNODE_INDEX].pos;
             end_dir = S_vector2(dd.x, dd.z);
         }
-        for (k = 0; k < 2; k++)
+        int lane_index;
+        for (lane_index = 0; lane_index < 2; lane_index++)
         {
             const S_vector *src;
-            if ((*path)[ends[k]].road_node & NEARNODE_FLAG)
-                src = &rn->nodes[(*path)[ends[k]].road_node & NEARNODE_INDEX].pos;
+            if ((*path)[ends[lane_index]].road_node & NEARNODE_FLAG)
+                src = &rn->nodes[(*path)[ends[lane_index]].road_node & NEARNODE_INDEX].pos;
             else
-                src = &rn->crossings[(*path)[ends[k]].road_node].pos;
+                src = &rn->crossings[(*path)[ends[lane_index]].road_node].pos;
             // Project X and Z through the FPU (0x4ac779 and 0x4ac796).
             S_vector p;
             p = *src;
-            pts[k] = S_vector2(p.x, p.z);
+            pts[lane_index] = S_vector2(p.x, p.z);
         }
         S_vector2 dv;
         dv = pts[1] - pts[0];
@@ -502,21 +503,21 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
         } counts;
         counts.lanes = 0;
         counts.traffic = 0;
-        for (k = 0; k < 4; k++)
+        for (lane_index = 0; lane_index < 4; lane_index++)
         {
-            if (lanes->lane[k].type == LANE_TRAFFIC || lanes->lane[k].type == LANE_SIDE)
+            if (lanes->lane[lane_index].type == LANE_TRAFFIC || lanes->lane[lane_index].type == LANE_SIDE)
             {
-                offset += lanes->lane[k].width * 0.5f;
+                offset += lanes->lane[lane_index].width * 0.5f;
                 S_vector2 off = n * offset;
                 (*path)[i].pos[counts.lanes].x += off.x;
                 (*path)[i].pos[counts.lanes].z += off.y;
-                (*path)[i].lane[counts.lanes++] = k;
-                offset += lanes->lane[k].width * 0.5f;
-                if (lanes->lane[k].type == LANE_TRAFFIC)
+                (*path)[i].lane[counts.lanes++] = lane_index;
+                offset += lanes->lane[lane_index].width * 0.5f;
+                if (lanes->lane[lane_index].type == LANE_TRAFFIC)
                     counts.traffic++;
             }
             else
-                offset += lanes->lane[k].width;
+                offset += lanes->lane[lane_index].width;
         }
         (*path)[i].cur_lane = lane_choice;
         (*path)[i].num_lanes = counts.lanes;
@@ -583,8 +584,8 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
             if (j < 0)
             {
                 // At 0x4ace1c Z is stored as a float while X stays on the FPU.
-                float dx = (*path)[n].pos[0].x - (*path)[n + 1].pos[0].x;
                 float dz = (*path)[n].pos[0].z - (*path)[n + 1].pos[0].z;
+                float dx = (*path)[n].pos[0].x - (*path)[n + 1].pos[0].x;
                 float abs_dx = (float)fabs(dx);
                 if (abs_dx > (float)fabs(dz))
                     (*path)[n].semaphore_phase = &act_mission->GetGame()->semaphore_phase_x;
@@ -817,15 +818,15 @@ bool C_traffic_car::ActivateElems(bool update, int index)
                     elems[slot]->driver->path[k - 1].cur_lane = lane0;
                 pa = elems[slot]->driver->path[0].pos[lane0];
                 pb = elems[slot]->driver->path[1].pos[lane0];
-                // Keep the segment separate so VC6 uses the unrounded reciprocal for X (0x4adf99).
+                // Copy the three component words directly from the segment (0x4addb0).
                 S_vector diff = pb - pa;
-                dir = S_vector(diff.x, diff.y, diff.z);
+                dir = diff;
                 if (index < 0)
                 {
                     // A new car: a place along the first stretch of the path in sight of the camera, and not in anything
                     // Both unit vectors sum the squared components in X, Y, Z order.
                     S_vector back = dir;
-                    back.NormalizeStepwise();
+                    back.NormalizeStepwise(true);
                     const S_vector &point_front = elems[slot]->car->ai_point_front;
                     S_vector front = point_front;
                     const S_vector &point_rear = elems[slot]->car->ai_point_back;
@@ -2260,14 +2261,15 @@ inline bool C_traffic_car::PrepareNextDir(int index, bool count_road)
                         roads->GetCrossings()[cross].pos;
                 heading[1] = S_vector2(delta.x, delta.z);
                 angle[n] = AngleTo2(heading[1], heading[0]);
-                S_road_lanes &exit_lanes = roads->GetCrossings()[cross].lanes[i];
-                if (exit_lanes.count + 1 > exit_lanes.capacity)
-                    ratio[n] = (float)(exit_lanes.count + 1) / exit_lanes.capacity;
+                // Read the current exit directly, as in the inlined ratio calculation at 0x4ad1d2.
+                if (roads->crossings[cross].lanes[i].count + 1 > roads->crossings[cross].lanes[i].capacity)
+                    ratio[n] = (float)(roads->crossings[cross].lanes[i].count + 1) /
+                               roads->crossings[cross].lanes[i].capacity;
                 else
                     ratio[n] = 0.0f;
                 if (i > 0)
                 {
-                        for (j = n; j--;)
+                    for (j = n; j--;)
                     {
                         if (ratio[order[j]] <= ratio[n])
                             break;
@@ -2325,7 +2327,7 @@ inline bool C_traffic_car::PrepareNextDir(int index, bool count_road)
     int count = 0;
     lane = elems[index]->driver->GetPath()[elems[index]->driver->GetPath().size() - 1].cur_lane;
     int lane_list[4];
-    S_road_lanes &rl2 = roads->GetCrossings()[cross].lanes[conn];
+    S_road_lanes &rl2 = roads->crossings.begin()[cross].lanes[conn];
     for (j = 0; j < 4; j++)
     {
         if (rl2.lane[j].type == LANE_TRAFFIC)

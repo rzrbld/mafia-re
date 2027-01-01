@@ -874,9 +874,13 @@ struct S_vector {
 #ifdef GAME_S_VECTOR_NORMALIZE_STEPWISE
     // The same body with the sum forced left to right as three statements, in the order S_rail_human::MoveTo's
     // inlined I3D_frame::GetDir has (original 0x4836c4-0x4836ec): x2 (0x14), then y2 (0x18), then z2 (0x1c). The
-    // single expression above lets VC6 emit (y2 + z2) + x2 there. Declared only for the translation unit that
-    // defines the switch (C_railway.cpp): a member every translation unit sees would re-time their inlining.
+    // single expression above lets VC6 emit (y2 + z2) + x2 there. Only the translation units that need this
+    // member enable it, as adding it globally changes VC6 inlining elsewhere.
+#ifdef GAME_S_VECTOR_TRAFFIC_HEADING
+    __forceinline void NormalizeStepwise(bool precise_x = false)
+#else
     __forceinline void NormalizeStepwise()
+#endif
     {
         float sq = x * x;
         sq += y * y;
@@ -892,6 +896,16 @@ struct S_vector {
                 y = y < 0.0f ? -1.0f : 1.0f;
             return;
         }
+#ifdef GAME_S_VECTOR_TRAFFIC_HEADING
+        // At 0x4adfa5, ActivateElems stores the reciprocal without popping it. Only X uses the extra precision.
+        if (precise_x) {
+            float f;
+            x *= (f = 1.0f / (float)sqrt(sq));
+            y *= f;
+            z *= f;
+            return;
+        }
+#endif
         float f = 1.0f / (float)sqrt(sq);
         x *= f;
         y *= f;
