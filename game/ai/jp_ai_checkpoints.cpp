@@ -10,8 +10,6 @@
 //
 // Open:
 // - The three GetSpecNode searches still differ in their vector temporaries, register use and inlining.
-//   For example, the original adds the lift vector's zero x and z from memory. VC6 folds some of those
-//   additions here. GetSpecNodeC also has a different frame size.
 // - Tick's human and its temporaries in each other's registers.
 // - The tables' .bss: the original's is in their definition order, ours in VC6's hash order.
 
@@ -1503,16 +1501,26 @@ have_sel:
 void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *act, uint depth, C_actor *act2)
 {
     ai_actor_evading e;
+    S_vector2 from2d;
+    S_vector2 to2d;
+    S_vector2 dir2d;
+    S_vector2 d;
     std::vector<S_vector2> points;
     float len;
     if (depth > 8)
         return;
 
-    // Keep the two ray hits and the shoulder offset in VC6's stack order.
-    struct S_probe
+    // Each angle index precedes a ray hit in the original frame
+    // (ESP+0x6c, +0x70, +0x7c and +0x80).
+    struct S_sides
     {
-        S_vector hit, hit2, right;
-    } rays;
+        uint imin;
+        S_vector hit2;
+        uint imax;
+        S_vector hit;
+    } sides;
+    S_vector probe;
+    ai_path_specnode sn;
     switch (act->GetType()) {
     case ACTOR_DOG:
         gifCollision.DynSetNextCollOwnerMult(((C_dog *)act)->GetColls(), 2, 0);
@@ -1522,17 +1530,17 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
         break;
     }
 
-    rays.right = to.Cross(UP);
-    len = rays.right.MagnitudeZYX();
+    probe = to.Cross(UP);
+    len = probe.MagnitudeZYX();
     if (len < 0.001f)
         return;
-    rays.right *= SPEC_NODE_SHOULDER_WIDTH / len;
+    probe *= SPEC_NODE_SHOULDER_WIDTH / len;
 
     tDynamicCollObject *obj;
     tDynamicCollObject *obj2;
     if (stuck_count > 20) {
         obj = NULL;
-        TestDetailLines(&from, &rays.right, &to, &obj);
+        TestDetailLines(&from, &probe, &to, &obj);
         obj2 = obj;
     } else {
         // Keep both horizontal adds in VC6. Adding positive zero changes a negative zero ray origin.
@@ -1540,21 +1548,21 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
         memset(&lift.x, 0, sizeof(float));
         memset(&lift.z, 0, sizeof(float));
         lift.y = 0.75f;
-        obj = gifCollision.TestLineHDynamic((rays.right + from) + lift, to, &rays.hit, NULL,
+        obj = gifCollision.TestLineHDynamic((probe + from) + lift, to, &sides.hit, NULL,
             DYNCOLLF_UPPER);
         if (obj && obj->owner && obj->owner == act2)
             obj = NULL;
-        obj2 = gifCollision.TestLineHDynamic((from - rays.right) + lift, to, &rays.hit2, NULL,
+        obj2 = gifCollision.TestLineHDynamic((from - probe) + lift, to, &sides.hit2, NULL,
             DYNCOLLF_UPPER);
         if (obj2 && obj2->owner && obj2->owner == act2)
             obj2 = NULL;
         if (!obj && !obj2) {
             lift.y = 0.25f;
-            obj = gifCollision.TestLineHDynamic((rays.right + from) + lift, to, &rays.hit, NULL,
+            obj = gifCollision.TestLineHDynamic((probe + from) + lift, to, &sides.hit, NULL,
                 DYNCOLLF_UPPER);
             if (obj && obj->owner && obj->owner == act2)
                 obj = NULL;
-            obj2 = gifCollision.TestLineHDynamic((from - rays.right) + lift, to, &rays.hit2, NULL,
+            obj2 = gifCollision.TestLineHDynamic((from - probe) + lift, to, &sides.hit2, NULL,
                 DYNCOLLF_UPPER);
             if (obj2 && obj2->owner && obj2->owner == act2)
                 obj2 = NULL;
@@ -1660,11 +1668,11 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
                 }
             }
         }
-        rays.hit -= from;
-        rays.hit2 -= from;
+        sides.hit -= from;
+        sides.hit2 -= from;
         // Compare XZ first. At 0x4ff287 and 0x4ff2a3 the vertical terms are added last.
-        near1 = (rays.hit.z * rays.hit.z + rays.hit.x * rays.hit.x) + rays.hit.y * rays.hit.y <
-            (rays.hit2.z * rays.hit2.z + rays.hit2.x * rays.hit2.x) + rays.hit2.y * rays.hit2.y;
+        near1 = (sides.hit.z * sides.hit.z + sides.hit.x * sides.hit.x) + sides.hit.y * sides.hit.y <
+            (sides.hit2.z * sides.hit2.z + sides.hit2.x * sides.hit2.x) + sides.hit2.y * sides.hit2.y;
     }
     if (near1) {
         hit_actor = obj->owner;
@@ -1681,152 +1689,160 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
             ok = GetBoundPoints2D(points, obj2->frame);
         hit_y = obj2->frame->GetWorldPos().y;
     }
-    if (ok) {
-        S_vector2 from2d = S_vector2(from.x, from.z);
-        S_vector2 to2d = S_vector2(to.x, to.z);
-        S_vector2 dir2d = to2d;
-        bool found = false;
-        float min_angle = 666.0f;
-        float max_angle = -666.0f;
-        uint imin, imax;
-        float l2 = dir2d.Magnitude();
-        if (l2 > MRG_ZERO) {
-            float r = 1.0f / l2;
-            dir2d.x *= r;
-            dir2d.y *= r;
-        }
-        if (mustEvade(hit_actor, from2d, to2d)) {
-            S_vector2 d;
-            for (i = 0; i < points.size(); i++) {
-                d = points[i] - from2d;
-                // As in GetSpecNodeA, the division at 0x4ff4b5 reads a rounded float.
-                volatile float dl = d.Magnitude();
-                if (dl > 0.3f) {
-                    d = d / dl;
-                    float angle = AngleTo2(dir2d, d);
-                    if (angle <= min_angle) {
-                        min_angle = angle;
-                        imin = i;
-                        found = true;
-                    }
-                    if (angle >= max_angle) {
-                        max_angle = angle;
-                        imax = i;
-                        found = true;
-                    }
+    if (!ok)
+        return;
+
+    bool found = false;
+    float min_angle = 666.0f;
+    float max_angle = -666.0f;
+    from2d = S_vector2(from.x, from.z);
+    to2d = S_vector2(to.x, to.z);
+    dir2d = to2d;
+    float l2 = dir2d.Magnitude();
+    if (l2 > MRG_ZERO) {
+        float r = 1.0f / l2;
+        dir2d.x *= r;
+        dir2d.y *= r;
+    }
+    if (mustEvade(hit_actor, from2d, to2d)) {
+        for (i = 0; i < points.size(); i++) {
+            d = points[i] - from2d;
+            // As in GetSpecNodeA, the division at 0x4ff4b5 reads a rounded float.
+            volatile float dl = d.Magnitude();
+            if (dl > 0.3f) {
+                float dx = d.x, dy = d.y;
+                d = S_vector2(dx, dy) / dl;
+                float angle = AngleTo2(dir2d, d);
+                if (angle <= min_angle) {
+                    min_angle = angle;
+                    sides.imin = i;
+                    found = true;
+                }
+                if (angle >= max_angle) {
+                    max_angle = angle;
+                    sides.imax = i;
+                    found = true;
                 }
             }
-            if (!found)
-                return;
+        }
+        if (!found)
+            return;
 
-            float ey = hit_y + 0.5f;
-            bool blocked_a = false;
-            bool blocked_b = false;
-            if (gifCollision.TestLineHStatic(from, S_vector(points[imax].x, ey, points[imax].y) - from, NULL, NULL, 0))
-                blocked_a = true;
-            if (gifCollision.TestLineHStatic(from, S_vector(points[imin].x, ey, points[imin].y) - from, NULL, NULL, 0))
-                blocked_b = true;
+        float ey = hit_y + 0.5f;
+        bool blocked_a = false;
+        bool blocked_b = false;
+        probe.x = points[sides.imax].x;
+        probe.y = ey;
+        probe.z = points[sides.imax].y;
+        if (gifCollision.TestLineHStatic(from, probe - from, NULL, NULL, 0))
+            blocked_a = true;
+        probe.x = points[sides.imin].x;
+        probe.y = ey;
+        probe.z = points[sides.imin].y;
+        if (gifCollision.TestLineHStatic(from, probe - from, NULL, NULL, 0))
+            blocked_b = true;
 
-            uint idx = imax;
-            if (blocked_a) {
-                idx = imin;
-                if (blocked_b) {
-                    uint time = 10000;
-                    if (hit_actor && hit_actor->GetType() == ACTOR_ENTITY) {
-                        ((C_entity *)hit_actor)->Event(act, ENTITY_EVENT_STEP_AWAY, 0);
-                        time = 1000;
-                    }
-                    state = AIPATH_BLOCKED;
-                    blocked.time = 0;
-                    if (node_index == 0) {
-                        blocked.node = nodes[0].web_node;
-                        blocked.blocked_node = nodes[0].web_node;
-                        blocked.conn = BLOCKED_CON_NODE;
-                        blocked.time = act_mission->game->game_time + time;
-                    }
+        uint idx = sides.imax;
+        if (blocked_a) {
+            idx = sides.imin;
+            if (blocked_b) {
+                uint time = 10000;
+                if (hit_actor && hit_actor->GetType() == ACTOR_ENTITY) {
+                    ((C_entity *)hit_actor)->Event(act, ENTITY_EVENT_STEP_AWAY, 0);
+                    time = 1000;
                 }
-            } else if (!blocked_b) {
+                state = AIPATH_BLOCKED;
+                blocked.time = 0;
+                if (node_index == 0) {
+                    blocked.node = nodes[0].web_node;
+                    blocked.blocked_node = nodes[0].web_node;
+                    blocked.conn = BLOCKED_CON_NODE;
+                    blocked.time = act_mission->game->game_time + time;
+                }
+            }
+        } else if (!blocked_b) {
+            for (i = 0; i < evading.size(); i++) {
+                if (hit_actor == evading[i].actor) {
+                    if (evading[i].time == act_mission->game->game_time && evading[i].depth < depth)
+                        evading[i].side = evading[i].side == AIEVADE_LEFT ? AIEVADE_RIGHT : AIEVADE_LEFT;
+                    idx = evading[i].side == AIEVADE_LEFT ? sides.imax : sides.imin;
+                    goto have_idx;
+                }
+            }
+            if (hit_actor && hit_actor->type == ACTOR_CAR) {
+                // Look up the other car first. Its side is read after both frame updates.
                 for (i = 0; i < evading.size(); i++) {
-                    if (hit_actor == evading[i].actor) {
-                        if (evading[i].time == act_mission->game->game_time && evading[i].depth < depth)
-                            evading[i].side = evading[i].side == AIEVADE_LEFT ? AIEVADE_RIGHT : AIEVADE_LEFT;
-                        idx = evading[i].side == AIEVADE_LEFT ? imax : imin;
-                        goto have_idx;
-                    }
-                }
-                if (hit_actor && hit_actor->type == ACTOR_CAR) {
-                    // Look up the other car first. Its side is read after both frame updates.
-                    for (i = 0; i < evading.size(); i++) {
-                        C_actor *other = evading[i].actor;
-                        if (other->type == ACTOR_CAR) {
-                            // At 0x4ff795 the first position is copied before the other frame updates.
-                            S_vector positions[2];
-                            positions[1] = hit_actor->GetFrame()->GetWorldPos();
-                            positions[0] = other->GetFrame()->GetWorldPos();
-                            S_vector delta = positions[0] - positions[1];
-                            float dist = delta.Magnitude();
-                            if (dist - ((I3D_bsphere &)((C_car *)hit_actor)->GetDynColl().bsphere).radius -
-                                ((I3D_bsphere &)((C_car *)other)->GetDynColl().bsphere).radius < 0.0f)
-                            {
-                                e.time = act_mission->game->game_time;
+                    C_actor *other = evading[i].actor;
+                    if (other->type == ACTOR_CAR) {
+                        // At 0x4ff795 the first position is copied before the other frame updates.
+                        S_vector hit_pos = hit_actor->GetFrame()->GetWorldPos();
+                        S_vector other_pos = other->GetFrame()->GetWorldPos();
+                        S_vector delta = other_pos - hit_pos;
+                        float dist = delta.Magnitude();
+                        if (dist - ((I3D_bsphere &)((C_car *)hit_actor)->GetDynColl().bsphere).radius -
+                            ((I3D_bsphere &)((C_car *)other)->GetDynColl().bsphere).radius < 0.0f)
+                        {
+                            e.time = act_mission->game->game_time;
+                            e.actor = hit_actor;
+                            if (evading[i].side == AIEVADE_LEFT) {
+                                idx = sides.imax;
                                 e.depth = depth;
-                                e.actor = hit_actor;
-                                if (evading[i].side == AIEVADE_LEFT) {
-                                    idx = imax;
-                                    e.side = AIEVADE_LEFT;
-                                    evading.push_back(e);
-                                } else {
-                                    idx = imin;
-                                    e.side = AIEVADE_RIGHT;
-                                    evading.push_back(e);
-                                }
-                                goto have_idx;
+                                e.side = AIEVADE_LEFT;
+                                evading.push_back(e);
+                            } else {
+                                idx = sides.imin;
+                                e.depth = depth;
+                                e.side = AIEVADE_RIGHT;
+                                evading.push_back(e);
                             }
+                            goto have_idx;
                         }
                     }
                 }
-                idx = imin;
-                if (depth == 0) {
-                    S_vector2 end = to2d + from2d;
-                    S_vector2 d1 = end - points[imax];
-                    S_vector2 d2 = end - points[imin];
-                    if (d1.Magnitude() - d2.Magnitude() < 0.0f)
-                        idx = imax;
-                }
             }
-            if (hit_actor) {
-                for (i = 0; i < evading.size(); i++) {
-                    if (hit_actor == evading[i].actor)
-                        goto have_idx;
-                }
-                e.time = act_mission->game->game_time;
-                e.depth = depth;
-                e.side = (idx != imax) + 1;
-                e.actor = hit_actor;
-                evading.push_back(e);
-            }
-        have_idx:
 
-            S_vector corner = S_vector(points[idx].x, 0.0f, points[idx].y);
-            corner.y = -((corner.z * plane.normal.z + corner.x * plane.normal.x + plane.d) / plane.normal.y);
-            obstacle = hit_actor;
-            obstacle_corner = idx;
-            S_vector dir = corner - from;
-            if (hit_actor && hit_actor->frame)
-                obstacle_pos = hit_actor->GetFrame()->GetWorldPos();
-            GetSpecNodeB(from, dir, plane, act, depth + 1, hit_actor);
-            if (spec_found)
-                return;
-            ai_path_specnode sn;
-            sn.pos = corner;
-            sn.unknown_c = 1;
-            sn.actor = hit_actor;
-            // VC6 leaves the vector copy helper out of line here.
-            VC6_LIMIT_INLINING(2);
-            specnodes.push_back(sn);
-            sn.coll = obj;
-            spec_found = true;
+            idx = sides.imin;
+            // 0x4ff941 reloads the rounded X for the first corner.
+            // The second subtraction still uses the sum in the FPU.
+            volatile float first_x = from2d.x + to2d.x;
+            S_vector2 d1 = S_vector2(first_x, from2d.y + to2d.y) - points[sides.imax];
+            S_vector2 d2 = (from2d + to2d) - points[idx];
+            if (depth == 0 && d1.Magnitude() - d2.Magnitude() < 0.0f)
+                idx = sides.imax;
         }
+        if (hit_actor) {
+            for (i = 0; i < evading.size(); i++) {
+                if (hit_actor == evading[i].actor)
+                    goto have_idx;
+            }
+            e.time = act_mission->game->game_time;
+            e.depth = depth;
+            e.side = (idx != sides.imax) + 1;
+            e.actor = hit_actor;
+            evading.push_back(e);
+        }
+    have_idx:
+
+        S_vector corner = S_vector(points[idx].x, 0.0f, points[idx].y);
+        corner.y = -((corner.z * plane.normal.z + corner.x * plane.normal.x + plane.d) / plane.normal.y);
+        obstacle = hit_actor;
+        obstacle_corner = idx;
+        S_vector dir = corner - from;
+        if (hit_actor && hit_actor->frame)
+            obstacle_pos = hit_actor->GetFrame()->GetWorldPos();
+        GetSpecNodeB(from, dir, plane, act, depth + 1, hit_actor);
+        if (spec_found)
+            return;
+        sn.pos = corner;
+        sn.unknown_c = 1;
+        sn.actor = hit_actor;
+        // VC6 leaves the vector copy helper out of line here.
+        VC6_LIMIT_INLINING(4);
+        specnodes.push_back(sn);
+        // 0x4ffd91 writes the local collision pointer after the copy.
+        // The new node keeps the old word at entry ESP - 0x20.
+        sn.coll = obj;
+        spec_found = true;
     }
 }
 
