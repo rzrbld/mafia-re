@@ -569,7 +569,7 @@
 0x0043bf70  100.00%   C_driver::ComputeRadius
 0x0043c180  100.00%   C_driver::Reset
 0x0043c350  100.00%   C_driver::SetCar
-0x0043c4f0  93.22%    C_driver::Tick
+0x0043c4f0  93.65%    C_driver::Tick
 0x0043f050  100.00%   C_driver::FillStartValues
 0x0043f330  100.00%   C_driver::OptimizeNextCheckpoints
 0x0043f5b0  100.00%   C_driver::NevimJakToNazvat
@@ -823,7 +823,7 @@
 0x00451860  100.00%   C_traffic_element::SetNewNode
 0x00451ff0  100.00%   C_traffic_element::MavaNaTaxi
 0x00452ca0  100.00%   C_traffic_element::EndMavaniNaTaxi
-0x00452cd0  76.77%    C_traffic_element::Tick
+0x00452cd0  78.46%    C_traffic_element::Tick
 0x004564a0  100.00%   S_vector::operator-=
 0x004564f0  100.00%   C_traffic_element::UpdateModel
 0x00456630  100.00%   C_traffic_element::SetModel
@@ -853,7 +853,7 @@
 0x0045a690  100.00%   C_PhThing::AI
 0x0045a7a0  100.00%   C_PhThing::Update
 0x0045adc0  100.00%   C_PhThing::ChangeState
-0x0045ade0  88.96%    C_PhThing::MoveWheel
+0x0045ade0  89.51%    C_PhThing::MoveWheel
 0x0045d1f0  100.00%   S_vector::operator-(void)
 0x0045d210  100.00%   C_PhThing::MoveBox
 0x0045ddb0  100.00%   C_PhThing::MoveCount
@@ -1479,7 +1479,7 @@
 0x004ab130  100.00%   C_actor::DuplicateFrom
 0x004ab140  100.00%   C_traffic_car::DeactivateElem
 0x004ab900  100.00%   C_traffic_car::S_ELEMENT::~S_ELEMENT
-0x004ab910  68.87%    C_traffic_car::ActivateElems
+0x004ab910  73.37%    C_traffic_car::ActivateElems
 0x004af150  100.00%   S_vector2::Intersection
 0x004af1c0  100.00%   C_traffic_car::GetNewPosInfo
 0x004af6a0  100.00%*  C_traffic_car::FindLastCrossing
@@ -1710,7 +1710,7 @@
 0x004e19d0  100.00%   C_Vehicle::MotorRot
 0x004e1ce0  100.00%   C_Vehicle::Engine
 0x004e2090  89.20%    C_Vehicle::Move
-0x004e6af0  98.14%    C_Vehicle::DoWheelsCollision
+0x004e6af0  98.40%    C_Vehicle::DoWheelsCollision
 0x004e8af0  100.00%   C_Vehicle::BodyCollision
 0x004ea9c0  100.00%   $E25(5)
 0x004ea9e0  100.00%   $E24(8)
@@ -1864,9 +1864,9 @@
 0x004fcfd0  100.00%   ai_wayfind::FindWaySEARCH
 0x004fd330  100.00%   ai_wayfind::hasCornerVisHide
 0x004fd630  100.00%   ai_path::Destroy
-0x004fd6c0  71.26%    ai_path::GetSpecNodeA
-0x004feb80  77.67%    ai_path::GetSpecNodeB
-0x004ffdd0  76.80%    ai_path::GetSpecNodeC
+0x004fd6c0  73.29%    ai_path::GetSpecNodeA
+0x004feb80  77.74%    ai_path::GetSpecNodeB
+0x004ffdd0  77.10%    ai_path::GetSpecNodeC
 0x005010a0  100.00%   ai_path::UpdateSpec
 0x005019d0  100.00%   ai_path::GetNextNormalWaypoint
 0x00501c60  100.00%   ai_path::GetNormalWaypoint
@@ -2349,7 +2349,7 @@
 0x005409d0  100.00%   C_mission::Open
 0x00540fd0  100.00%   __SceneErrFnc
 0x00540ff0  100.00%   cbSectorBitFill
-0x00541030  85.31%    C_mission::OpenBin
+0x00541030  86.00%    C_mission::OpenBin
 0x00545250  100.00%   S_tshift_elem::Init
 0x00545280  100.00%   C_tshift::Add
 0x005454c0  100.00%   C_str::C_rep::operator new
@@ -3587,7 +3587,7 @@
 0x005cafb0  100.00%   g_collision::SphereInDynamics
 0x005cbed0  100.00%   g_collision::SphereInEdge
 0x005cc470  100.00%*  g_collision::SphereInFace
-0x005cd040  97.31%    g_collision::SphereInAABox
+0x005cd040  97.73%    g_collision::SphereInAABox
 0x005d15a0  100.00%   g_collision::SphereInNonface
 0x005d3870  100.00%   g_collision::SphereInTreeLevel
 0x005d39a0  100.00%   g_collision::_TestSphereB
