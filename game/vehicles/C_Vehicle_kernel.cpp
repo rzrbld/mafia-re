@@ -952,6 +952,12 @@ bool C_Vehicle::Engine(float dt, float force_f, float force_r)
     return true;
 }
 
+// At 0x4e2731 VC6 loads normal.x before the spring force, just as it does for Y and Z.
+static inline S_vector SpringForce(const S_vector &normal, const float &spring)
+{
+    return S_vector(normal.x * spring, normal.y * spring, normal.z * spring);
+}
+
 // One step of the vehicle's motion (PS2 name; Engine's drag, two down forces and drive forces): the wheels' grip limits
 // and drive, the down forces, the drag and the speed limiter's brake, then each wheel's forces within its friction
 // ellipse summed into the force and torque, the hold at a standstill, the integration of the velocities and of the
@@ -1130,7 +1136,7 @@ bool C_Vehicle::Move(float dt, float drag_force, float downforce_front, float do
                 }
                 w->grip_long = (const volatile float &)w->grip_long + grip_bonus;
                 w->grip_lat = (const volatile float &)w->grip_lat + grip_bonus;
-                w->support_force = w->ground_normal * w->spring_force;
+                w->support_force = SpringForce(w->ground_normal, w->spring_force);
                 float dot = model_up.Dot(w->ground_normal);
                 if (dot < 0.5f)
                     dot = 0.5f;
