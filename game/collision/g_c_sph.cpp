@@ -12,6 +12,7 @@
 #pragma hdrstop
 
 #define GAME_S_VECTOR_FACE_LENGTH
+#define GAME_S_VECTOR_DOT_X_FIRST
 #include "collision/g_c_glob.h"
 
 #include <float.h>
@@ -683,7 +684,7 @@ bool g_collision::SphereInAABox(const S_vector &min, const S_vector &max, tCSphe
     // Reuse the upper bound for the normal and the endpoints for the face calculations.
     // On the Z faces, to holds the hit position at 0x5d06c7 and 0x5d0e96.
     S_vector normal;
-    S_vector to = p.dir + p.from;
+    S_vector to = p.from + p.dir;
     S_vector from = p.from;
     {
         S_vector lo;
@@ -714,7 +715,7 @@ bool g_collision::SphereInAABox(const S_vector &min, const S_vector &max, tCSphe
 
     // The last inline subtraction starts at 0x5d04f4. VC6 leaves Dot at 0x5d0540 and
     // the default constructors for the upper Z face and the corner out of line.
-    VC6_INLINE_BUDGET(3, S_vector());
+    VC6_INLINE_BUDGET(2, S_vector());
     uint mask = 0;
     S_vector pos;
     float facing;
@@ -840,7 +841,9 @@ bool g_collision::SphereInAABox(const S_vector &min, const S_vector &max, tCSphe
             FaceAxis(to, 0.0f, 1.0f, 0.0f);
             normal = to;
             S_vector nf;
-            float d = (p.from - min).Dot(normal);
+            // The min-Y distance adds X before Z at 0x5ce71d. The last two side tests
+            // also start with the edge's X component, as does min-Z's last side test.
+            float d = (p.from - min).DotWithSavedX(normal);
             if (d <= 0.0f && d > -p.radius) {
                 nf = normal.Cross(p.from);
                 float n0 = normal.Dot(S_vector(min.x, min.y, min.z).Cross(S_vector(max.x, min.y, min.z)));
@@ -848,9 +851,9 @@ bool g_collision::SphereInAABox(const S_vector &min, const S_vector &max, tCSphe
                 float n1 = normal.Dot(S_vector(max.x, min.y, min.z).Cross(S_vector(max.x, min.y, max.z)));
                 float s1 = n1 + (BoxDotXZY(S_vector(max.x, min.y, min.z) - S_vector(max.x, min.y, max.z), nf));
                 float n2 = normal.Dot(S_vector(max.x, min.y, max.z).Cross(S_vector(min.x, min.y, max.z)));
-                float s2 = n2 + (BoxDotXZY(S_vector(max.x, min.y, max.z) - S_vector(min.x, min.y, max.z), nf));
+                float s2 = n2 + ((S_vector(max.x, min.y, max.z) - S_vector(min.x, min.y, max.z)).DotWithSavedX(nf));
                 float n3 = normal.Dot(S_vector(min.x, min.y, max.z).Cross(S_vector(min.x, min.y, min.z)));
-                float s3 = n3 + (BoxDotXZY(S_vector(min.x, min.y, max.z) - S_vector(min.x, min.y, min.z), nf));
+                float s3 = n3 + ((S_vector(min.x, min.y, max.z) - S_vector(min.x, min.y, min.z)).DotWithSavedX(nf));
                 if (s0 <= 0.0f && s1 <= 0.0f && s2 <= 0.0f && s3 <= 0.0f) {
                     p.dist_sq = 0.0f;
                     p.pos = p.from + normal * (-d - p.radius);
@@ -967,7 +970,7 @@ bool g_collision::SphereInAABox(const S_vector &min, const S_vector &max, tCSphe
                 float n2 = normal.Dot(S_vector(max.x, max.y, min.z).Cross(S_vector(max.x, min.y, min.z)));
                 float s2 = n2 + (BoxDotXYZ(S_vector(max.x, max.y, min.z) - S_vector(max.x, min.y, min.z), nf));
                 float n3 = normal.Dot(S_vector(max.x, min.y, min.z).Cross(S_vector(min.x, min.y, min.z)));
-                float s3 = n3 + (BoxDotXYZ(S_vector(max.x, min.y, min.z) - S_vector(min.x, min.y, min.z), nf));
+                float s3 = n3 + ((S_vector(max.x, min.y, min.z) - S_vector(min.x, min.y, min.z)).DotWithSavedX(nf));
                 if (s0 <= 0.0f && s1 <= 0.0f && s2 <= 0.0f && s3 <= 0.0f) {
                     p.dist_sq = 0.0f;
                     p.pos = p.from + normal * (-d - p.radius);
