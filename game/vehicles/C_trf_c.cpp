@@ -440,15 +440,13 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
     {
         if (i > 0 && !((*path)[i - 1].road_node & NEARNODE_FLAG))
         {
-            ushort want = (*path)[i].road_node;
-            S_road_crossing &cross = rn->crossings[(*path)[i - 1].road_node];
             for (k = 0; k < 4; k++)
             {
-                if (cross.conns[k] == want)
+                if (rn->crossings[(*path)[i - 1].road_node].conns[k] == (*path)[i].road_node)
                     break;
             }
             if (k < 4)
-                lane_priority = cross.lanes[k].priority;
+                lane_priority = rn->crossings[(*path)[i - 1].road_node].lanes[k].priority;
         }
         (*path)[i].priority = lane_priority;
         S_vector2 pts[2];
@@ -486,8 +484,7 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
                 src = &rn->nodes[(*path)[ends[k]].road_node & NEARNODE_INDEX].pos;
             else
                 src = &rn->crossings[(*path)[ends[k]].road_node].pos;
-            S_vector p;
-            p = *src;
+            S_vector p = *src;
             pts[k] = S_vector2(p.x, p.z);
         }
         S_vector2 dv;
@@ -820,7 +817,8 @@ bool C_traffic_car::ActivateElems(bool update, int index)
                     // Both unit vectors sum the squared components in X, Y, Z order.
                     S_vector back = dir;
                     back.NormalizeStepwise();
-                    S_vector front = elems[slot]->car->ai_point_front;
+                    S_vector front;
+                    front = elems[slot]->car->ai_point_front;
                     S_vector rear = elems[slot]->car->ai_point_back;
                     back *= -front.z;
                     float total = 0.0f;
@@ -907,8 +905,7 @@ bool C_traffic_car::ActivateElems(bool update, int index)
                             C_game *game = act_mission->GetGame();
                             for (k = game->sledovacka.elements.size(); k-- != 0;)
                             {
-                                S_vector &chase = pa;
-                                chase = game->sledovacka.elements[k].car->GetPos();
+                                S_vector chase = game->sledovacka.elements[k].car->GetPos();
                                 S_vector off;
                                 off.z = pos.z - chase.z;
                                 off.y = pos.y - chase.y;
