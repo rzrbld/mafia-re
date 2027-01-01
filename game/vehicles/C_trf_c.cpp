@@ -1333,7 +1333,7 @@ inline bool C_traffic_car::CheckCameraDistance(int index, const S_vector &pos)
 // line in it. Not the same helper as ActivateElems' SetupLanes (see there).
 inline void C_traffic_car::RecompilePath(int slot)
 {
-    int lane = elems[slot]->driver->GetEndLane();
+    uint lane = elems[slot]->driver->GetEndLane();
     std::vector<S_car_node> *path = &elems[slot]->driver->path;
     if (path)
     {
@@ -1348,14 +1348,15 @@ inline void C_traffic_car::RecompilePath(int slot)
                 found = true;
             else if (!found)
                 continue;
+            S_car_node &node = (*path)[n];
             if (rn & NEARNODE_FLAG)
-                (*path)[n].speed = network->nodes[rn & NEARNODE_INDEX].speed;
+                node.speed = network->nodes[rn & NEARNODE_INDEX].speed;
             else
-                (*path)[n].speed = network->crossings[rn].speed;
-            if ((*path)[n].road_node & NEARNODE_FLAG)
-                (*path)[n].reach_radius = 1.5f;
+                node.speed = network->crossings[rn].speed;
+            if (node.road_node & NEARNODE_FLAG)
+                node.reach_radius = 1.5f;
             else
-                (*path)[n].reach_radius = 3.5f;
+                node.reach_radius = 3.5f;
             (*path)[n].pos[0] = network->GetPos((*path)[n].road_node);
             (*path)[n].pos[1] = (*path)[n].pos[0];
             (*path)[n].pos[2] = (*path)[n].pos[0];
@@ -1367,8 +1368,7 @@ inline void C_traffic_car::RecompilePath(int slot)
         bool lane_flag = (*path)[0].priority;
         for (n = 0; n < path->size(); n++)
         {
-            const ushort &to = (*path)[n].road_node;
-            if (!(to & NEARNODE_FLAG))
+            if (!((*path)[n].road_node & NEARNODE_FLAG))
             {
                 if (!found)
                     first_cross = n;
@@ -1376,16 +1376,20 @@ inline void C_traffic_car::RecompilePath(int slot)
             }
             else if (!found)
                 continue;
-            if (n > 0 && !((*path)[n - 1].road_node & NEARNODE_FLAG))
+            if (n > 0)
             {
                 const ushort from = (*path)[n - 1].road_node;
-                for (k = 0; k < 4; k++)
+                if (!(from & NEARNODE_FLAG))
                 {
-                    if (network->crossings[from].conns[k] == to)
-                        break;
+                    const ushort &to = (*path)[n].road_node;
+                    for (k = 0; k < 4; k++)
+                    {
+                        if (network->crossings[from].conns[k] == to)
+                            break;
+                    }
+                    if (k < 4)
+                        lane_flag = network->crossings[from].lanes[k].priority;
                 }
-                if (k < 4)
-                    lane_flag = network->crossings[from].lanes[k].priority;
             }
             (*path)[n].priority = lane_flag;
             int ends[2];
@@ -1396,18 +1400,17 @@ inline void C_traffic_car::RecompilePath(int slot)
                 if ((*path)[n].road_node & NEARNODE_FLAG)
                     (*path)[n].fixed = true;
             }
+            else if (n == path->size() - 1)
+            {
+                ends[0] = n - 1;
+                ends[1] = n;
+                if ((*path)[n].road_node & NEARNODE_FLAG)
+                    (*path)[n].fixed = true;
+            }
             else
             {
-                if (n == path->size() - 1)
-                {
-                    ends[1] = n;
-                    ends[0] = n - 1;
-                }
-                else
-                {
-                    ends[1] = n + 1;
-                    ends[0] = n - 1;
-                }
+                ends[0] = n - 1;
+                ends[1] = n + 1;
                 if ((*path)[n].road_node & NEARNODE_FLAG)
                     (*path)[n].fixed = true;
             }
@@ -1415,7 +1418,7 @@ inline void C_traffic_car::RecompilePath(int slot)
             {
                 ushort prev = (*path)[n - 1].road_node & NEARNODE_INDEX;
                 ushort nb =
-                    network->nodes[prev].conns[0] == to ?
+                    network->nodes[prev].conns[0] == (*path)[n].road_node ?
                     network->nodes[prev].conns[1] : network->nodes[prev].conns[0];
                 S_vector d = network->nodes[prev].pos - network->nodes[nb & NEARNODE_INDEX].pos;
                 heading = S_vector2(d.x, d.z);
@@ -1543,8 +1546,7 @@ inline void C_traffic_car::RecompilePath(int slot)
 // ClearBlocking, clear()'s erase, erase), where its code around inlines the same ones.
 inline void C_traffic_car::UpdateLockCrosses(int i, S_ELEMENT *elem, C_driver *drv)
 {
-    int next = drv->next_node;
-    int first = next - 1;
+    int first = drv->next_node - 1;
     int last = drv->GetToleranceNode();
     std::vector<S_car_node> &path = drv->path;
     ushort locks[6];
@@ -1567,7 +1569,7 @@ inline void C_traffic_car::UpdateLockCrosses(int i, S_ELEMENT *elem, C_driver *d
         int num_cross;
         if (path[first].priority)
         {
-            for (; next <= limit; next++)
+            for (int next = drv->next_node; next <= limit; next++)
             {
                 if (!(path[next].road_node & NEARNODE_FLAG))
                 {
@@ -1723,7 +1725,8 @@ inline void C_traffic_car::UpdateLockCrosses(int i, S_ELEMENT *elem, C_driver *d
                 }
             }
         }
-        if (!(path[first].priority && lane >= 4 && !path[drv->next_node].semaphore_phase))
+        // At 0x4b18c3 the semaphore test refreshes the driver. The speed check below uses it too.
+        if (!path[first].priority || lane < 4 || path[(drv = elems[i]->driver)->next_node].semaphore_phase)
         {
             for (int n = elems[i]->driver->lock_crosses.size(); n;)
                 ClearBlocking(i, --n);
@@ -2116,11 +2119,10 @@ void C_traffic_car::AI(uint time)
                     roads->crossings[elems[i]->driver->road_crossing].lanes[elems[i]->driver->road_conn].count--;
                 int k = 0;
                 C_driver *drv = elems[i]->driver;
-                const ushort &from = drv->path[drv->next_node - 2].road_node;
-                ushort to = drv->path[drv->next_node - 1].road_node;
-                for (k = 0; k < 4; k++)
+                const ushort &to = drv->path[drv->next_node - 1].road_node;
+                for (; k < 4; k++)
                 {
-                    if (roads->crossings[from].conns[k] == to)
+                    if (roads->crossings[drv->path[drv->next_node - 2].road_node].conns[k] == to)
                         break;
                 }
                 drv->SetRoadConn(k);
@@ -2173,13 +2175,16 @@ void C_traffic_car::AI(uint time)
                     if (passed)
                         elems[i]->driver->next_node++;
                 }
-                const uint node_mask = NEARNODE_FLAG;
-                if (!(last_node & node_mask) && (prev_node & node_mask) &&
-                    act_mission->GetRoads()->NPC_FindPathToNextCross1(last_node, elems[i]->driver->end_conn,
-                        &elems[i]->driver->path))
+                if (!(last_node & NEARNODE_FLAG) && (prev_node & NEARNODE_FLAG))
                 {
-                    RecompilePath(i);
-                    PrepareNextDir(i, true);
+                    if (act_mission->GetRoads()->NPC_FindPathToNextCross1(last_node, elems[i]->driver->end_conn,
+                            &elems[i]->driver->path))
+                    {
+                        RecompilePath(i);
+                        PrepareNextDir(i, true);
+                    }
+                    else
+                        DeactivateElem(i, false);
                 }
                 else
                     DeactivateElem(i, false);
