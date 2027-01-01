@@ -10,7 +10,7 @@
 #define GAME_S_VECTOR_NORMALIZE_TANGENT
 #define GAME_S_VECTOR_NORMALIZE_STEPWISE
 #define GAME_S_VECTOR_NORMALIZE_WHEEL
-#define GAME_S_VECTOR_DOT_ODOMETER
+#define GAME_S_VECTOR_DOT_X_FIRST
 #include "vehicles/C_Vehicle.h"
 #include "vc6_inlining.h"
 
@@ -529,7 +529,7 @@ int C_Vehicle::Update(uint time)
         lightness = scene->GetLightness(world_pos, NULL, 0, NULL);
     }
     if (num_wheels > 0)
-        odometer += velocity_dir.DotOdometer(wheels[0]->roll_dir) * step_distance;
+        odometer += velocity_dir.DotWithSavedX(wheels[0]->roll_dir) * step_distance;
     DoDoors(dt);
     DoWindows(dt);
     if (detail_flags & VEHDETAIL_SLAIF) {
@@ -1769,7 +1769,7 @@ bool C_Vehicle::Move(float dt, float drag_force, float downforce_front, float do
 // it (the name is ours). A helper the original inlines at each wheel loop's three planes, its nested calls starved
 static inline bool RayPlane(const S_vector &from, const S_vector &dir, const S_plane &plane, S_vector &p)
 {
-    float t = dir.Dot(plane.normal);
+    float t = dir.DotWithSavedX(plane.normal);
     if (fabs(t) < MRG_ZERO)
         return false;
     t = -((plane.normal.Dot(from) + plane.d) / t);
@@ -1861,12 +1861,12 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
             from = front_axle_pos * model_matrix;
             front_hit = gifCollision.TestLineV(from, dir, &p, &front.normal, wheel_coll_flags, wheel_coll_flags2);
             if (front_hit)
-                front.d = -(p.Dot(front.normal));
+                front.d = -p.DotComponents(front.normal.x, front.normal.y, front.normal.z);
             from = rear_axle_pos * model_matrix;
             back_hit = gifCollision.TestLineV(from, dir, &p, &rear.normal,
                 wheel_coll_flags, wheel_coll_flags2);
             if (back_hit)
-                rear.d = -(p.Dot(rear.normal));
+                rear.d = -p.DotWithSavedX(rear.normal);
         }
     }
 
@@ -1988,7 +1988,9 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
     S_vector &wheel_vector = from;
     S_quat q;
     count = 0;
-    linear_delta.Zero();
+    // This reference keeps the scaled impulse first in the sum at 0x4e806b.
+    S_vector &linear = linear_delta;
+    linear.Zero();
     angular_delta.Zero();
     for (i = num_wheels; i--;)
     {
@@ -2020,7 +2022,9 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
                 if (vp.Dot(w->ground_normal) < 0.0f)
                 {
                     float closing = fabs(vp.Dot(w->ground_normal) * -1.0f);
-                    S_vector cr = arm.Cross(w->ground_normal);
+                    // Keep the contact normal for both the moment arm and the impulse.
+                    const S_vector &ground = w->ground_normal;
+                    S_vector cr = arm.Cross(ground);
                     cr *= inv_model_rot_matrix;
                     cr *= inv_inertia;
                     cr *= model_rot_matrix;
@@ -2031,7 +2035,7 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
                         den = 1e-6f;
                     const float j = closing / den;
                     S_vector impulse;
-                    impulse = w->ground_normal * j;
+                    impulse = ground * j;
                     // At 0x4e80c2 the cross product uses a separate copy of the impulse passed to callback_WC.
                     const S_vector impulse_for_rotation = impulse;
                     const double scale = inv_mass;
@@ -2124,7 +2128,7 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
     }
     if (count)
     {
-        velocity += linear_delta;
+        velocity += linear;
         angular_velocity += angular_delta;
     }
 #pragma inline_depth()

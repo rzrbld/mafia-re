@@ -244,12 +244,18 @@ struct S_vector {
         return x * v.x + y * v.y + z * v.z;
     }
 
-#ifdef GAME_S_VECTOR_DOT_ODOMETER
-    // Saving X first makes VC6 load velocity X before wheel X at 0x4e0c09.
-    float DotOdometer(const S_vector &v) const
+#ifdef GAME_S_VECTOR_DOT_X_FIRST
+    // Read X first for the odometer (0x4e0c09) and the wheel rays (0x4e71a4, 0x4e7495).
+    float DotWithSavedX(const S_vector &v) const
     {
         float dx = x;
         return dx * v.x + y * v.y + z * v.z;
+    }
+
+    // The front axle uses the normal first for the Z and Y products (0x4e7124 and 0x4e7131).
+    float DotComponents(const float &vx, const float &vy, const float &vz) const
+    {
+        return x * vx + y * vy + z * vz;
     }
 #endif
 
