@@ -1095,53 +1095,58 @@ uint __stdcall dog_notify_callback(I3D_frame *frm, LS3D_CALLBACK_MESSAGE message
 {
     if (!frm)
         return 0;
-    C_actor **p = GetFrameActor(frm->GetParent());
-    if (p && *p)
+
+    // Steps use the shared exit at 0x437ef4. A successful bark falls through to the second return at 0x437f42.
+    do
     {
+        C_actor **p = GetFrameActor(frm->GetParent());
+        if (!p || !*p)
+            break;
         C_dog *dog = (C_dog *)*p;
-        if (dog->GetType() == ACTOR_DOG)
+        if (dog->GetType() != ACTOR_DOG)
+            break;
+        S_vector d = act_mission->GetScene()->GetActiveCamera()->GetWorldPos() - dog->GetFrame()->GetWorldPos();
+        if (!(d.x * d.x + d.y * d.y + d.z * d.z < 350.0f))
+            break;
+        switch (param1)
         {
-            S_vector d = act_mission->GetScene()->GetActiveCamera()->GetWorldPos() - dog->GetFrame()->GetWorldPos();
-            if (d.x * d.x + d.y * d.y + d.z * d.z < 350.0f)
+        case DOG_NOTE_STEP_1:
+        case DOG_NOTE_STEP_2:
+        case DOG_NOTE_STEP_4:
+        case DOG_NOTE_STEP_5:
+        {
+            I3D_sound *sound;
+            if ((dog->GetActFlags() == 0 || dog->GetActFlags() == ACTF_CUTSCENE_PLAYED) &&
+                act_mission->GetOptions().game_effects > OPTION_LOW)
+                sound = dog->GetSound(0);
+            else
+                sound = NULL;
+            if (act_mission->GetOptions().game_effects > OPTION_MEDIUM && dog->IsBloodyPaws())
+                dog->BloodStep(param1);
+            if (!sound)
+                break;
+            if (!sound->IsPlaying(false))
+                sound->SetOn(true, true);
+            goto end;
+        }
+        case DOG_NOTE_BARK:
+        {
+            I3D_sound *sound = dog->GetSound(2);
+            if (sound && !sound->IsPlaying(false))
             {
-                switch (param1)
+                dog->InitSound(2);
+                sound = dog->GetSound(2);
+                if (sound)
                 {
-                case DOG_NOTE_STEP_1:
-                case DOG_NOTE_STEP_2:
-                case DOG_NOTE_STEP_4:
-                case DOG_NOTE_STEP_5:
-                {
-                    I3D_sound *sound;
-                    if ((dog->GetActFlags() == 0 || dog->GetActFlags() == ACTF_CUTSCENE_PLAYED) &&
-                        act_mission->GetOptions().game_effects > OPTION_LOW)
-                        sound = dog->GetSound(0);
-                    else
-                        sound = NULL;
-                    if (act_mission->GetOptions().game_effects > OPTION_MEDIUM && dog->IsBloodyPaws())
-                        dog->BloodStep(param1);
-                    if (sound && !sound->IsPlaying(false))
-                        sound->SetOn(true, true);
-                    break;
-                }
-                case DOG_NOTE_BARK:
-                {
-                    I3D_sound *sound = dog->GetSound(2);
-                    if (sound && !sound->IsPlaying(false))
-                    {
-                        dog->InitSound(2);
-                        sound = dog->GetSound(2);
-                        if (sound)
-                        {
-                            sound->SetLoop(false);
-                            sound->SetOn(true, true);
-                        }
-                    }
-                    break;
-                }
+                    sound->SetLoop(false);
+                    sound->SetOn(true, true);
                 }
             }
+            break;
         }
-    }
+        }
+    } while (false);
+end:
     return 0;
 }
 
