@@ -1345,10 +1345,10 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
         return;
     for (i = 0; i < pts.size(); i++) {
         dn = pts[i] - pos;
-        // At 0x4fe078 the x87 tests the full magnitude. The division at 0x4fe099 uses the stored float.
-        // Keep the positive test so unordered distances cannot reach AngleTo2.
-        volatile float distance = dn.Magnitude();
-        if (distance > 0.3f) {
+        // With only the test qualified, VC6 compares the full x87 result at 0x4fe078 and divides by the
+        // stored float at 0x4fe099. The positive test skips unordered distances.
+        const float distance = dn.Magnitude();
+        if (static_cast<const volatile float &>(distance) > 0.3f) {
             // Reload both components at their stored precision before scaling.
             const volatile float &dx = dn.x;
             const volatile float &dy = dn.y;
@@ -1713,11 +1713,11 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
     if (mustEvade(hit_actor, from2d, to2d)) {
         for (i = 0; i < points.size(); i++) {
             d = points[i] - from2d;
-            // As in GetSpecNodeA, the division at 0x4ff4b5 reads a rounded float.
-            volatile float dl = d.Magnitude();
-            if (dl > 0.3f) {
+            // As in GetSpecNodeA, compare the x87 result and use the stored float for the division at 0x4ff4b5.
+            const float dl = d.Magnitude();
+            if (static_cast<const volatile float &>(dl) > 0.3f) {
                 float dx = d.x, dy = d.y;
-                d = S_vector2(dx, dy) / dl;
+                d = S_vector2(dx, dy) * (1.0f / dl);
                 float angle = AngleTo2(dir2d, d);
                 if (angle <= min_angle) {
                     min_angle = angle;
@@ -2059,21 +2059,18 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
     from2 = S_vector2(from.x, from.z);
     to2 = S_vector2(to.x, to.z);
     dir2 = to2;
-    float l = dir2.Magnitude();
-    if (l > MRG_ZERO) {
-        l = 1.0f / l;
-        dir2.x *= l;
-        dir2.y *= l;
-    }
+    const float l = dir2.Magnitude();
+    if (l > MRG_ZERO)
+        dir2 *= 1.0f / l;
     if (!mustEvade(owner, from2, to2))
         return;
     for (uint i = 0; i < points.size(); i++) {
         v = points[i] - from2;
-        // As in GetSpecNodeA, the division at 0x500700 reads a rounded float.
-        volatile float vl = v.Magnitude();
-        if (vl > 0.3f) {
+        // As in GetSpecNodeA, compare the x87 result and use the stored float for the division at 0x500700.
+        const float vl = v.Magnitude();
+        if (static_cast<const volatile float &>(vl) > 0.3f) {
             float dx = v.x, dy = v.y;
-            v = S_vector2(dx, dy) / vl;
+            v = S_vector2(dx, dy) * (1.0f / vl);
             float angle = AngleTo2(dir2, v);
             if (angle <= min_angle) {
                 min_angle = angle;
