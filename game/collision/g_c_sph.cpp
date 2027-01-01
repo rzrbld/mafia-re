@@ -796,7 +796,10 @@ bool g_collision::SphereInAABox(const S_vector &min, const S_vector &max, tCSphe
                 return true;
             }
         }
-        nf = p.dir.Cross(p.from + normal * p.radius);
+        // Keeping this cross product separate also preserves the VC6 load order
+        // in the upper Y face test at 0x5cf4da.
+        S_vector sweep = p.dir.Cross(p.from + normal * p.radius);
+        nf = sweep;
         float k0 = BoxDotZYX(S_vector(max.x, min.y, min.z).Cross(S_vector(max.x, max.y, min.z)), p.dir);
         float m0 = BoxDotZYX(S_vector(max.x, min.y, min.z) - S_vector(max.x, max.y, min.z), nf);
         if (k0 + m0 > 0.0f)
@@ -954,12 +957,11 @@ bool g_collision::SphereInAABox(const S_vector &min, const S_vector &max, tCSphe
         if (mask & AABOX_SHARED_MIN_Z) {
             FaceAxis(to, 0.0f, 0.0f, 1.0f);
             normal = to;
-            S_vector nf;
             float d = (p.from - min).Dot(normal);
             if (d <= 0.0f && d > -p.radius) {
-                nf = normal.Cross(p.from);
+                S_vector nf = normal.Cross(p.from);
                 float n0 = normal.Dot(S_vector(min.x, min.y, min.z).Cross(S_vector(min.x, max.y, min.z)));
-                float s0 = n0 + (BoxDotXZY(S_vector(min.x, min.y, min.z) - S_vector(min.x, max.y, min.z), nf));
+                float s0 = n0 + (BoxDotXZY(nf, S_vector(min.x, min.y, min.z) - S_vector(min.x, max.y, min.z)));
                 float n1 = normal.Dot(S_vector(min.x, max.y, min.z).Cross(S_vector(max.x, max.y, min.z)));
                 float s1 = n1 + (BoxDotXYZ(S_vector(min.x, max.y, min.z) - S_vector(max.x, max.y, min.z), nf));
                 float n2 = normal.Dot(S_vector(max.x, max.y, min.z).Cross(S_vector(max.x, min.y, min.z)));
@@ -973,7 +975,10 @@ bool g_collision::SphereInAABox(const S_vector &min, const S_vector &max, tCSphe
                     return true;
                 }
             }
-            to = p.dir.Cross(p.from + normal * p.radius);
+            // Separate the two lower Z cross products for the loads at 0x5d0058.
+            S_vector sweep;
+            sweep = p.dir.Cross(p.from + normal * p.radius);
+            to = sweep;
             float k0 = BoxDotZYX(S_vector(min.x, min.y, min.z).Cross(S_vector(min.x, max.y, min.z)), p.dir);
             float m0 = BoxDotXZY(S_vector(min.x, min.y, min.z) - S_vector(min.x, max.y, min.z), to);
             if (k0 + m0 > 0.0f)
