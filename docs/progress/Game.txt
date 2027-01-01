@@ -519,7 +519,7 @@
 0x00437950  100.00%   C_dog::ChooseNextCheckPoint
 0x00437c10  100.00%   C_dog::IsBlocked
 0x00437cc0  100.00%   C_dog::ground
-0x00437dd0  93.10%    dog_notify_callback
+0x00437dd0  100.00%   dog_notify_callback
 0x00437fc0  100.00%   C_dog::BloodStep
 0x00438270  100.00%   C_dog::InitSounds
 0x004382e0  100.00%   C_dog::InitSound
@@ -853,7 +853,7 @@
 0x0045a690  100.00%   C_PhThing::AI
 0x0045a7a0  100.00%   C_PhThing::Update
 0x0045adc0  100.00%   C_PhThing::ChangeState
-0x0045ade0  79.87%    C_PhThing::MoveWheel
+0x0045ade0  88.96%    C_PhThing::MoveWheel
 0x0045d1f0  100.00%   S_vector::operator-(void)
 0x0045d210  100.00%   C_PhThing::MoveBox
 0x0045ddb0  100.00%   C_PhThing::MoveCount
@@ -1226,7 +1226,7 @@
 0x00487d30  100.00%   C_railway::SpringProcess
 0x00488140  100.00%   C_railway::AI
 0x004894d0  100.00%*  C_railway::Update
-0x0048a390  99.91%    C_railway::GameInit
+0x0048a390  100.00%   C_railway::GameInit
 0x0048cfa0  100.00%   C_railway::GameDone
 0x0048d530  100.00%   C_railway::Collision
 0x0048d890  100.00%   C_railway::IsPossibleColl
@@ -1479,11 +1479,11 @@
 0x004ab130  100.00%   C_actor::DuplicateFrom
 0x004ab140  100.00%   C_traffic_car::DeactivateElem
 0x004ab900  100.00%   C_traffic_car::S_ELEMENT::~S_ELEMENT
-0x004ab910  58.04%    C_traffic_car::ActivateElems
+0x004ab910  68.87%    C_traffic_car::ActivateElems
 0x004af150  100.00%   S_vector2::Intersection
 0x004af1c0  100.00%   C_traffic_car::GetNewPosInfo
 0x004af6a0  100.00%*  C_traffic_car::FindLastCrossing
-0x004afc40  71.62%    C_traffic_car::AI
+0x004afc40  75.79%    C_traffic_car::AI
 0x004b30b0  100.00%   C_traffic_car::PrepareNextDir
 0x004b3e10  100.00%   C_traffic_car::ClearBlocking
 0x004b3ea0  86.50%    C_traffic_car::LockCrossing
@@ -1709,8 +1709,8 @@
 0x004e1830  100.00%   C_Vehicle::ComputeMoment
 0x004e19d0  100.00%   C_Vehicle::MotorRot
 0x004e1ce0  100.00%   C_Vehicle::Engine
-0x004e2090  89.15%    C_Vehicle::Move
-0x004e6af0  94.69%    C_Vehicle::DoWheelsCollision
+0x004e2090  89.20%    C_Vehicle::Move
+0x004e6af0  98.14%    C_Vehicle::DoWheelsCollision
 0x004e8af0  100.00%   C_Vehicle::BodyCollision
 0x004ea9c0  100.00%   $E25(5)
 0x004ea9e0  100.00%   $E24(8)
@@ -1864,9 +1864,9 @@
 0x004fcfd0  100.00%   ai_wayfind::FindWaySEARCH
 0x004fd330  100.00%   ai_wayfind::hasCornerVisHide
 0x004fd630  100.00%   ai_path::Destroy
-0x004fd6c0  66.44%    ai_path::GetSpecNodeA
-0x004feb80  62.82%    ai_path::GetSpecNodeB
-0x004ffdd0  66.59%    ai_path::GetSpecNodeC
+0x004fd6c0  71.26%    ai_path::GetSpecNodeA
+0x004feb80  77.67%    ai_path::GetSpecNodeB
+0x004ffdd0  76.80%    ai_path::GetSpecNodeC
 0x005010a0  100.00%   ai_path::UpdateSpec
 0x005019d0  100.00%   ai_path::GetNextNormalWaypoint
 0x00501c60  100.00%   ai_path::GetNormalWaypoint
@@ -3587,7 +3587,7 @@
 0x005cafb0  100.00%   g_collision::SphereInDynamics
 0x005cbed0  100.00%   g_collision::SphereInEdge
 0x005cc470  100.00%*  g_collision::SphereInFace
-0x005cd040  97.02%    g_collision::SphereInAABox
+0x005cd040  97.31%    g_collision::SphereInAABox
 0x005d15a0  100.00%   g_collision::SphereInNonface
 0x005d3870  100.00%*  g_collision::SphereInTreeLevel
 0x005d39a0  100.00%   g_collision::_TestSphereB
@@ -4228,7 +4228,7 @@
 0x005ed3e0  100.00%   G_Camera::LookFromEyes
 0x005ed400  100.00%   G_Camera::SetMode
 0x005ed460  100.00%   G_Camera::LezeDoToyoty
-0x005ed4c0  71.78%    G_Camera::Tick
+0x005ed4c0  81.31%    G_Camera::Tick
 0x005f20e0  100.00%   $E62(3)
 0x005f20f0  100.00%   $E61
 0x005f2100  100.00%   G_Camera::WantPosCar
@@ -4351,7 +4351,7 @@
 0x005faf90  100.00%   G_IndicatorsClass::RaceSetLaps
 0x005fafc0  100.00%   G_IndicatorsClass::RaceFlashText
 0x005fb010  100.00%   G_IndicatorsClass::BonusSetCount
-0x005fb060  89.31%    G_IndicatorsClass::DrawAll
+0x005fb060  93.70%    G_IndicatorsClass::DrawAll
 0x00601520  100.00%   G_IndicatorsClass::ResolutionChanged
 0x006025f0  100.00%   SetRectVertices
 0x006026d0  100.00%   SetDiamondVertices
