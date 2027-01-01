@@ -544,13 +544,12 @@ bool C_Vehicle::InitRest()
     }
     else
         smoke_pos = S_vector(0.0f, 0.0f, 0.0f);
-    uint i;
     S_STRIP strip;
     I3D_bbox bbox;
     std::vector<I3D_frame *> frames;
     // STRING: GAME 0x634bb4
     model_frame->EnumFrames(CbEnumObj6, (uint)&frames, ENUMF_VISUAL | ENUMF_WILDMASK, "STRIPL*");
-    for (i = 0; i < frames.size(); i++)
+    for (int i = 0; i < frames.size(); i++)
     {
         memset(&strip, 0, sizeof(strip));
         strip.frame = frames[i];
@@ -559,10 +558,10 @@ bool C_Vehicle::InitRest()
     frames.clear();
     // STRING: GAME 0x634ba8
     model_frame->EnumFrames(CbEnumObj6, (uint)&frames, ENUMF_VISUAL | ENUMF_WILDMASK, "STRIPML*");
-    for (i = 0; i < frames.size(); i++)
+    for (int j = 0; j < frames.size(); j++)
     {
         memset(&strip, 0, sizeof(strip));
-        strip.frame = frames[i];
+        strip.frame = frames[j];
         strip.kind = STRIPKIND_MIDDLE;
         bbox = strip.frame->GetHRBoundVolume().bbox;
         strip.length = bbox.max.z - bbox.min.z;
@@ -572,10 +571,10 @@ bool C_Vehicle::InitRest()
     frames.clear();
     // STRING: GAME 0x634b9c
     model_frame->EnumFrames(CbEnumObj6, (uint)&frames, ENUMF_VISUAL | ENUMF_WILDMASK, "STRIPFL*");
-    for (i = 0; i < frames.size(); i++)
+    for (int k = 0; k < frames.size(); k++)
     {
         memset(&strip, 0, sizeof(strip));
-        strip.frame = frames[i];
+        strip.frame = frames[k];
         strip.kind = STRIPKIND_FRONT;
         bbox = strip.frame->GetHRBoundVolume().bbox;
         strip.length = bbox.max.z - bbox.min.z;
@@ -585,10 +584,10 @@ bool C_Vehicle::InitRest()
     frames.clear();
     // STRING: GAME 0x634b90
     model_frame->EnumFrames(CbEnumObj6, (uint)&frames, ENUMF_VISUAL | ENUMF_WILDMASK, "STRIPBL*");
-    for (i = 0; i < frames.size(); i++)
+    for (int m = 0; m < frames.size(); m++)
     {
         memset(&strip, 0, sizeof(strip));
-        strip.frame = frames[i];
+        strip.frame = frames[m];
         strip.kind = STRIPKIND_BACK;
         bbox = strip.frame->GetHRBoundVolume().bbox;
         strip.length = bbox.max.z - bbox.min.z;
@@ -598,19 +597,19 @@ bool C_Vehicle::InitRest()
     frames.clear();
     // STRING: GAME 0x634b88
     model_frame->EnumFrames(CbEnumObj6, (uint)&frames, ENUMF_VISUAL | ENUMF_WILDMASK, "STRIPR*");
-    for (i = 0; i < frames.size(); i++)
+    for (int n = 0; n < frames.size(); n++)
     {
         memset(&strip, 0, sizeof(strip));
-        strip.frame = frames[i];
+        strip.frame = frames[n];
         strips_r.push_back(strip);
     }
     frames.clear();
     // STRING: GAME 0x634b7c
     model_frame->EnumFrames(CbEnumObj6, (uint)&frames, ENUMF_VISUAL | ENUMF_WILDMASK, "STRIPMR*");
-    for (i = 0; i < frames.size(); i++)
+    for (int p = 0; p < frames.size(); p++)
     {
         memset(&strip, 0, sizeof(strip));
-        strip.frame = frames[i];
+        strip.frame = frames[p];
         strip.kind = STRIPKIND_MIDDLE;
         bbox = strip.frame->GetHRBoundVolume().bbox;
         strip.length = bbox.max.z - bbox.min.z;
@@ -620,10 +619,10 @@ bool C_Vehicle::InitRest()
     frames.clear();
     // STRING: GAME 0x634b70
     model_frame->EnumFrames(CbEnumObj6, (uint)&frames, ENUMF_VISUAL | ENUMF_WILDMASK, "STRIPFR*");
-    for (i = 0; i < frames.size(); i++)
+    for (int q = 0; q < frames.size(); q++)
     {
         memset(&strip, 0, sizeof(strip));
-        strip.frame = frames[i];
+        strip.frame = frames[q];
         strip.kind = STRIPKIND_FRONT;
         bbox = strip.frame->GetHRBoundVolume().bbox;
         strip.length = bbox.max.z - bbox.min.z;
@@ -633,10 +632,10 @@ bool C_Vehicle::InitRest()
     frames.clear();
     // STRING: GAME 0x634b64
     model_frame->EnumFrames(CbEnumObj6, (uint)&frames, ENUMF_VISUAL | ENUMF_WILDMASK, "STRIPBR*");
-    for (i = 0; i < frames.size(); i++)
+    for (int r = 0; r < frames.size(); r++)
     {
         memset(&strip, 0, sizeof(strip));
-        strip.frame = frames[i];
+        strip.frame = frames[r];
         strip.kind = STRIPKIND_BACK;
         bbox = strip.frame->GetHRBoundVolume().bbox;
         strip.length = bbox.max.z - bbox.min.z;
