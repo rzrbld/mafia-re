@@ -315,10 +315,10 @@ bool C_driver::Tick(uint time)
                     max_speed = 0.0f;
                 }
                 to_target.Normalize();
-                // The members one by one (the inline operator and Zero() cost budget Tick lacks)
-                to_target.x *= brake_distance;
-                to_target.y *= brake_distance;
-                to_target.z *= brake_distance;
+                // VC6 loads the braking distance before each component at 0x43eb31.
+                to_target.x *= static_cast<const volatile float &>(brake_distance);
+                to_target.y *= static_cast<const volatile float &>(brake_distance);
+                to_target.z *= static_cast<const volatile float &>(brake_distance);
             }
             PathCorrection();
             flags &= ~DRIVER_FLAGS_CHASED_IN_WAY;
@@ -435,17 +435,19 @@ bool C_driver::Tick(uint time)
                 steer = 0.0f;
                 steer_dir = to_target.Cross(up).Cross(up);
                 steer = steer_dir.AngleTo(forward);
-                if (steer > car->steer_max)
+                // Both reversing paths compare against a loaded limit at 0x43caa7.
+                if (steer > static_cast<const volatile float &>(car->steer_max))
                 {
                     steer = car->steer_max;
                 }
-                if (to_target.Dot(side) < 0.0f)
+                // The reciprocal path at 0x43cafb also handles an unordered dot product.
+                if (!(to_target.Dot(side) < 0.0f))
                 {
-                    steer = steer / car->steer_max;
+                    steer = -1.0f / static_cast<const volatile float &>(car->steer_max) * steer;
                 }
                 else
                 {
-                    steer = -1.0f / car->steer_max * steer;
+                    steer = steer / static_cast<const volatile float &>(car->steer_max);
                 }
                 car->auto_gearing = false;
                 car->SetGear(-1);
@@ -674,17 +676,17 @@ bool C_driver::Tick(uint time)
                 steer = 0.0f;
                 steer_dir = to_target.Cross(up).Cross(up);
                 steer = steer_dir.AngleTo(forward);
-                if (steer > car->steer_max)
+                if (steer > static_cast<const volatile float &>(car->steer_max))
                 {
                     steer = car->steer_max;
                 }
-                if (to_target.Dot(side) < 0.0f)
+                if (!(to_target.Dot(side) < 0.0f))
                 {
-                    steer = steer / car->steer_max;
+                    steer = -1.0f / static_cast<const volatile float &>(car->steer_max) * steer;
                 }
                 else
                 {
-                    steer = -1.0f / car->steer_max * steer;
+                    steer = steer / static_cast<const volatile float &>(car->steer_max);
                 }
                 car->SetAutoGearing(false);
                 car->SetGear(-1);
