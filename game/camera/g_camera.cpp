@@ -379,6 +379,8 @@ void G_Camera::Tick(uint time)
     // The car and on-foot cases share two vectors. In dialogue mode dir holds the weighted target.
     S_vector dir;
     S_vector look;
+    // The orbit direction and the dialogue camera position share the vector at esp+0x90.
+    S_vector cameraPos;
     float yawCos;
     // The camera entry's values, read from the start
     float *p = params;
@@ -419,12 +421,11 @@ void G_Camera::Tick(uint time)
             if (rot > 2 * PI)
                 rot -= 2 * PI;
             (S_vector &)up = S_vector(0.0f, 1.0f, 0.0f);
-            S_vector d;
-            d.y = 0.0f;
-            d.x = (float)sin(rot);
-            d.z = (float)cos(rot);
+            cameraPos.y = 0.0f;
+            cameraPos.x = (float)sin(rot);
+            cameraPos.z = (float)cos(rot);
             WantPos(player->GetPos() + S_vector(0.0f, 2.0f, 0.0f),
-                player->GetPos() + (S_vector(0.0f, 2.0f, 0.0f) - d), d, dt);
+                player->GetPos() + (S_vector(0.0f, 2.0f, 0.0f) - cameraPos), cameraPos, dt);
         }
         return;
     // The player's death: the camera stays where it was and turns to the killer's neck
@@ -583,7 +584,7 @@ void G_Camera::Tick(uint time)
                 side.Normalize();
                 if (c >= 0.0f)
                 {
-                    look = (1.0f - fabs(s)) * dir;
+                    look = dir * (1.0f - fabs(s));
                     look += side * p[CAMV_C_SIDE] * 10.0f * s;
                 }
                 else
@@ -679,7 +680,7 @@ void G_Camera::Tick(uint time)
                 dir *= p[CAMV_C_ALONG] * 20.0f;
                 dir -= S_vector(0.0f, p[CAMV_C_DOWN] * 10.0f, 0.0f);
                 S_vector pos;
-                pos = S_vector(0.0f, p[CAMV_C_HEIGHT] * 10.0f, 0.0f) + (-dir);
+                pos = -dir + S_vector(0.0f, p[CAMV_C_HEIGHT] * 10.0f, 0.0f);
                 dir *= k;
                 pos *= t * p[CAMV_POS_FILTER];
                 dir += oldDir * (1.0f - k);
@@ -829,10 +830,10 @@ void G_Camera::Tick(uint time)
                 side.Normalize();
                 dir = 0.7f * from + 0.3f * to;
                 dir = 0.5f * dir + 0.5f * (from + axis * 0.5f);
-                S_vector pos = from - axis * 0.3f + dialogSide * (side * 0.5f) + S_vector(0.0f, 0.3f, 0.0f);
+                cameraPos = from - axis * 0.3f + side * 0.5f * dialogSide + S_vector(0.0f, 0.3f, 0.0f);
                 S_vector d;
-                d = pos - dir;
-                camera->SetPos(pos);
+                d = cameraPos - dir;
+                camera->SetPos(cameraPos);
                 camera->SetDir(-d, 0.0f);
                 camera->Update();
             }
@@ -955,7 +956,7 @@ void G_Camera::Tick(uint time)
                 dir = player->GetDir();
                 S_vector target = dir * (p[CAMV_P_AHEAD] * 10.0f - 5.0f) +
                     S_vector(0.0f, p[CAMV_P_HEIGHT] * 5.0f - poklesVDrepu, 0.0f);
-                S_vector behind = target + p[CAMV_P_BEHIND] * (dir * c) * -5.0f +
+                S_vector behind = target + dir * c * p[CAMV_P_BEHIND] * -5.0f +
                     S_vector(0.0f, s * p[CAMV_P_ABOVE] * 5.0f, 0.0f);
                 S_vector d = dir * s;
                 d.y = c;
