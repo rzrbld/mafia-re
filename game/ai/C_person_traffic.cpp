@@ -2001,9 +2001,11 @@ inline void C_traffic_element::EndOfAnim()
     else
     {
         gifCollision.DynErase(&coll);
+        // Both inlined exits share the shadow removal at 0x453a92. Get the game after DynErase.
+        C_game *game = act_mission->game;
         in_coll = false;
         dead = true;
-        act_mission->game->DelFrameForShadow(frame, SHADOW_TYPE_HUMAN);
+        game->DelFrameForShadow(frame, SHADOW_TYPE_HUMAN);
         anim_once = false;
     }
 }
@@ -3053,8 +3055,7 @@ walk:
     else
     {
         // Not active or without a model: out of the collisions
-        const int &colliding = in_coll != 0;
-        if (colliding)
+        if (in_coll)
         {
             gifCollision.DynErase(&coll);
             in_coll = false;
@@ -4231,7 +4232,7 @@ void C_traffic_element::CreateMafianos(int type, const S_vector &hit_pos, uint p
 // $E91
 
 // SYNTHETIC: GAME 0x459e60
-// $E95
+// $E94
 
 // SYNTHETIC: GAME 0x459e80
-// $E94
+// $E93
