@@ -1685,13 +1685,18 @@ int C_mission::OpenBin(const char *dir, uint flags)
         {
             if (sectors[i].frm->GetType() == FRAME_LIGHT)
             {
-                I3D_frame *sct = frames[sectors[i].name];
+                const char *sector_name = sectors[i].name;
+                I3D_frame *sct = frames[sector_name];
                 if (sct && sct->GetType() == FRAME_SECTOR)
-                    ((I3D_sector *)sct)->AddLight((I3D_light *)sectors[i].frm);
+                {
+                    I3D_light *light = (I3D_light *)sectors[i].frm;
+                    ((I3D_sector *)sct)->AddLight(light);
+                }
             }
             else if (sectors[i].frm->GetType() == FRAME_SOUND)
             {
-                I3D_frame *sct = frames[sectors[i].name];
+                const char *sector_name = sectors[i].name;
+                I3D_frame *sct = frames[sector_name];
                 if (sct && sct->GetType() == FRAME_SECTOR)
                     ((I3D_sector *)sct)->AddSound((I3D_sound *)sectors[i].frm);
             }
