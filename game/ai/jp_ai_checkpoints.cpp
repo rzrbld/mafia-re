@@ -1172,7 +1172,7 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
 {
     S_vector2 dmin;
     S_vector2 dmax;
-    S_vector2 q;
+    S_vector2 pos;
     S_vector2 dn;
     std::vector<S_vector2> pts;
     C_door *door;
@@ -1182,10 +1182,11 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     ai_actor_evading ev;
     if (depth > 8)
         return;
-    // Keep the ray results together in the order VC6 uses for this search.
+    // The minimum index precedes the two ray hits in the original frame.
     struct S_probe
     {
-        S_vector hit2, hit;
+        int min_i;
+        S_vector hit, hit2;
     } rays;
     switch (act->GetType()) {
     case ACTOR_ENTITY:
@@ -1313,7 +1314,10 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
         }
         rays.hit -= from;
         rays.hit2 -= from;
-        if (rays.hit.Magnitude2() < rays.hit2.Magnitude2()) {
+        // Both lengths add Z and Y before X (0x4fde32 and 0x4fde4e).
+        const float &sq1 = rays.hit.Magnitude2();
+        const float &sq2 = rays.hit2.Magnitude2();
+        if (sq2 > sq1) {
             oa = obj->owner;
             ok = oa ? oa->GetBoundPoints2D(pts, obj->frame) : GetBoundPoints2D(pts, obj->frame);
             obstacle_y = obj->frame->GetWorldPos().y;
@@ -1330,13 +1334,12 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     if (!ok)
         return;
     bool found = false;
-    S_vector2 pos(from.x, from.z);
+    pos = S_vector2(from.x, from.z);
     S_vector2 dir(to.x, to.z);
     S_vector2 ndir = dir;
     ndir.Normalize();
     float min_ang = 666.0f;
     float max_ang = -666.0f;
-    int min_i;
     int max_i;
     if (!mustEvade(oa, pos, dir))
         return;
@@ -1354,7 +1357,7 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
             float ang = AngleTo2(ndir, dn);
             if (ang <= min_ang) {
                 min_ang = ang;
-                min_i = i;
+                rays.min_i = i;
                 found = true;
             }
             if (ang >= max_ang) {
@@ -1379,10 +1382,10 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
         if (gifCollision.TestLineHStatic(from, dv, NULL, NULL, 0))
             blk_max = true;
     }
-    if (!isInConnection(S_vector(prev->pos), S_vector(cur->pos), pts[min_i], (float)prev->GetWidth() * .01f,
+    if (!isInConnection(S_vector(prev->pos), S_vector(cur->pos), pts[rays.min_i], (float)prev->GetWidth() * .01f,
             (float)cur->GetWidth() * .01f)) {
         S_vector dv;
-        dv = S_vector(pts[min_i].x, obstacle_y + .5f, pts[min_i].y);
+        dv = S_vector(pts[rays.min_i].x, obstacle_y + .5f, pts[rays.min_i].y);
         dv -= from;
         if (gifCollision.TestLineHStatic(from, dv, NULL, NULL, 0))
             blk_min = true;
@@ -1409,7 +1412,7 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
             }
             return;
         }
-        sel = min_i;
+        sel = rays.min_i;
     } else if (blk_min) {
         sel = max_i;
     } else {
@@ -1417,7 +1420,7 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
             if (oa == evading[i].actor) {
                 if (evading[i].time == act_mission->GetGame()->GetGameTime() && evading[i].depth < depth)
                     evading[i].side = evading[i].side == AIEVADE_LEFT ? AIEVADE_RIGHT : AIEVADE_LEFT;
-                sel = evading[i].side == AIEVADE_LEFT ? max_i : min_i;
+                sel = evading[i].side == AIEVADE_LEFT ? max_i : rays.min_i;
                 goto have_sel;
             }
         }
@@ -1438,21 +1441,22 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
                         sel = max_i;
                         ev.side = AIEVADE_LEFT;
                     } else {
-                        sel = min_i;
+                        sel = rays.min_i;
                         ev.side = AIEVADE_RIGHT;
                     }
                     goto push_ev;
                 }
             }
         }
-        q = pos + dir;
-        dmax = q - pts[max_i];
-        dmin = q - pts[min_i];
-        sel = min_i;
-        if (depth == 0) {
-            if (dmax.Magnitude() - dmin.Magnitude() < 0.0f)
-                sel = max_i;
-        }
+        // 0x4fe6eb reloads the X sum as a float for the first distance.
+        // The second subtraction uses the sum in the FPU.
+        volatile float first_x = pos.x + dir.x;
+        S_vector2 end = pos + dir;
+        dmax = S_vector2(first_x, end.y) - pts[max_i];
+        dmin = end - pts[rays.min_i];
+        sel = rays.min_i;
+        if (depth == 0 && dmax.Magnitude() - dmin.Magnitude() < 0.0f)
+            sel = max_i;
     }
     if (oa) {
         for (i = 0; i < (evading.begin() == NULL ? 0U : evading.end() - evading.begin()); i++) {
@@ -1484,7 +1488,7 @@ have_sel:
     node.actor = oa;
     node.coll = obj;
     // Share the points cleanup with the depth limit return at 0x4feb57.
-    VC6_LIMIT_INLINING(1);
+    VC6_LIMIT_INLINING(3);
     specnodes.push_back(node);
     spec_found = true;
 }
@@ -1855,14 +1859,22 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
 {
     // A close pair of cars needs its own record, separate from the final append at the chosen corner.
     ai_actor_evading ev;
+    S_vector2 from2;
+    S_vector2 to2;
+    S_vector2 dir2;
+    S_vector2 v;
     std::vector<S_vector2> points;
     if (depth > 8)
         return;
-    // Keep the ray results together in the order VC6 uses for this search.
+    // Keep the two ray hits 16 bytes apart at ESP+0x6c and ESP+0x7c.
     struct S_probe
     {
-        S_vector hit2, hit, right;
+        uint max_idx;
+        S_vector hit2;
+        uint min_idx;
+        S_vector hit;
     } rays;
+    S_vector probe;
     ai_path_specnode sn;
     switch (act->GetType()) {
     case ACTOR_ENTITY:
@@ -1873,17 +1885,18 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
         break;
     }
 
-    rays.right = to.Cross(UP);
-    float len = rays.right.Magnitude();
+    probe = to.Cross(UP);
+    // The shoulder length adds X last at 0x4ffeee.
+    float len = probe.MagnitudeGroupedYZX();
     if (len < 0.001f)
         return;
-    rays.right *= SPEC_NODE_SHOULDER_WIDTH / len;
+    probe *= SPEC_NODE_SHOULDER_WIDTH / len;
 
     tDynamicCollObject *obj;
     tDynamicCollObject *obj2;
     if (stuck_count > 20) {
         obj = NULL;
-        TestDetailLines(&from, &rays.right, &to, &obj);
+        TestDetailLines(&from, &probe, &to, &obj);
         obj2 = obj;
     } else {
         // Retain the same x and z additions as in GetSpecNodeA and GetSpecNodeB.
@@ -1891,18 +1904,18 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
         memset(&lift.x, 0, sizeof(float));
         memset(&lift.z, 0, sizeof(float));
         lift.y = 0.75f;
-        obj = gifCollision.TestLineHDynamic((rays.right + from) + lift, to, &rays.hit, NULL, DYNCOLLF_UPPER);
+        obj = gifCollision.TestLineHDynamic((probe + from) + lift, to, &rays.hit, NULL, DYNCOLLF_UPPER);
         if (obj && obj->owner && obj->owner == act2)
             obj = NULL;
-        obj2 = gifCollision.TestLineHDynamic((from - rays.right) + lift, to, &rays.hit2, NULL, DYNCOLLF_UPPER);
+        obj2 = gifCollision.TestLineHDynamic((from - probe) + lift, to, &rays.hit2, NULL, DYNCOLLF_UPPER);
         if (obj2 && obj2->owner && obj2->owner == act2)
             obj2 = NULL;
         if (!obj && !obj2) {
             lift.y = 0.25f;
-            obj = gifCollision.TestLineHDynamic((rays.right + from) + lift, to, &rays.hit, NULL, DYNCOLLF_UPPER);
+            obj = gifCollision.TestLineHDynamic((probe + from) + lift, to, &rays.hit, NULL, DYNCOLLF_UPPER);
             if (obj && obj->owner && obj->owner == act2)
                 obj = NULL;
-            obj2 = gifCollision.TestLineHDynamic((from - rays.right) + lift, to, &rays.hit2, NULL, DYNCOLLF_UPPER);
+            obj2 = gifCollision.TestLineHDynamic((from - probe) + lift, to, &rays.hit2, NULL, DYNCOLLF_UPPER);
             if (obj2 && obj2->owner && obj2->owner == act2)
                 obj2 = NULL;
         }
@@ -2036,12 +2049,13 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
     if (!ok)
         return;
 
-    // Which of the points are the leftmost and the rightmost seen from from along to
-    S_vector2 from2(from.x, from.z);
-    S_vector2 to2;
-    to2.x = to.x;
-    to2.y = to.z;
-    S_vector2 dir2 = to2;
+    // Find the two corners at the extreme angles from the direction of travel.
+    bool found = false;
+    float min_angle = 666.0f;
+    float max_angle = -666.0f;
+    from2 = S_vector2(from.x, from.z);
+    to2 = S_vector2(to.x, to.z);
+    dir2 = to2;
     float l = dir2.Magnitude();
     if (l > MRG_ZERO) {
         l = 1.0f / l;
@@ -2050,27 +2064,22 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
     }
     if (!mustEvade(owner, from2, to2))
         return;
-    float min_angle = 666.0f;
-    float max_angle = -666.0f;
-    uint min_idx;
-    uint max_idx;
-    bool found = false;
-    S_vector2 v;
     for (uint i = 0; i < points.size(); i++) {
         v = points[i] - from2;
         // As in GetSpecNodeA, the division at 0x500700 reads a rounded float.
         volatile float vl = v.Magnitude();
         if (vl > 0.3f) {
-            v = v / vl;
+            float dx = v.x, dy = v.y;
+            v = S_vector2(dx, dy) / vl;
             float angle = AngleTo2(dir2, v);
             if (angle <= min_angle) {
                 min_angle = angle;
-                min_idx = i;
+                rays.min_idx = i;
                 found = true;
             }
             if (angle >= max_angle) {
                 max_angle = angle;
-                max_idx = i;
+                rays.max_idx = i;
                 found = true;
             }
         }
@@ -2083,21 +2092,23 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
     bool min_blocked = false;
     C_web_node *wnode = &act_mission->GetWebPath()->GetNode(nodes[0].web_node);
     uint idx;
-    if (!isInCheckpoint(wnode->GetPos(), points[max_idx], wnode->GetWidth() * 0.01f)) {
-        const float &height = obj_y + 0.5f;
-        S_vector pt(points[max_idx].x, height, points[max_idx].y);
-        if (gifCollision.TestLineHStatic(from, pt - from, NULL, NULL, 0))
+    if (!isInCheckpoint(wnode->GetPos(), points[rays.max_idx], wnode->GetWidth() * 0.01f)) {
+        probe.x = points[rays.max_idx].x;
+        probe.y = obj_y + 0.5f;
+        probe.z = points[rays.max_idx].y;
+        if (gifCollision.TestLineHStatic(from, probe - from, NULL, NULL, 0))
             max_blocked = true;
     }
-    if (!isInCheckpoint(wnode->GetPos(), points[min_idx], wnode->GetWidth() * 0.01f)) {
-        const float &height = obj_y + 0.5f;
-        S_vector pt(points[min_idx].x, height, points[min_idx].y);
-        if (gifCollision.TestLineHStatic(from, pt - from, NULL, NULL, 0))
+    if (!isInCheckpoint(wnode->GetPos(), points[rays.min_idx], wnode->GetWidth() * 0.01f)) {
+        probe.x = points[rays.min_idx].x;
+        probe.y = obj_y + 0.5f;
+        probe.z = points[rays.min_idx].y;
+        if (gifCollision.TestLineHStatic(from, probe - from, NULL, NULL, 0))
             min_blocked = true;
     }
     if (max_blocked) {
         if (!min_blocked) {
-            idx = min_idx;
+            idx = rays.min_idx;
         } else {
             int delay = 15000;
             if (owner && owner->GetType() == ACTOR_ENTITY) {
@@ -2113,7 +2124,7 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
             return;
         }
     } else if (min_blocked) {
-        idx = max_idx;
+        idx = rays.max_idx;
     } else {
         uint i;
         for (i = 0; i < evading.size(); i++) {
@@ -2121,12 +2132,12 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
             if (owner == e.actor) {
                 if (e.time == act_mission->GetGame()->game_time && e.depth < depth)
                     e.side = e.side == AIEVADE_LEFT ? AIEVADE_RIGHT : AIEVADE_LEFT;
-                idx = evading[i].side == AIEVADE_LEFT ? max_idx : min_idx;
+                idx = evading[i].side == AIEVADE_LEFT ? rays.max_idx : rays.min_idx;
                 goto chosen;
             }
         }
         {
-            idx = min_idx;
+            idx = rays.min_idx;
             if (owner && owner->GetType() == ACTOR_CAR) {
                 for (uint j = 0; j < evading.size(); j++) {
                     C_actor *other = evading[j].actor;
@@ -2142,28 +2153,26 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
                             if (evading[j].side == AIEVADE_LEFT) {
                                 ev.side = AIEVADE_LEFT;
                                 ev.actor = owner;
+                                idx = rays.max_idx;
                                 evading.insert(evading.end(), ev);
-                                idx = max_idx;
                             } else {
                                 ev.side = AIEVADE_RIGHT;
                                 ev.actor = owner;
+                                idx = rays.min_idx;
                                 evading.insert(evading.end(), ev);
-                                idx = min_idx;
                             }
                             goto chosen;
                         }
                     }
                 }
             }
-            {
-                S_vector2 t = from2 + to2;
-                S_vector2 dmax = t - points[max_idx];
-                S_vector2 dmin = t - points[min_idx];
-                if (depth == 0) {
-                    if (dmax.Magnitude() - dmin.Magnitude() < 0.0f)
-                        idx = max_idx;
-                }
-            }
+
+            // Only the first distance reloads the rounded X sum (0x500c60).
+            volatile float first_x = from2.x + to2.x;
+            S_vector2 dmax = S_vector2(first_x, from2.y + to2.y) - points[rays.max_idx];
+            S_vector2 dmin = (from2 + to2) - points[rays.min_idx];
+            if (depth == 0 && dmax.Magnitude() - dmin.Magnitude() < 0.0f)
+                idx = rays.max_idx;
         }
     }
     if (owner) {
@@ -2175,7 +2184,7 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
             ai_actor_evading e;
             e.time = act_mission->game->game_time;
             e.depth = depth;
-            e.side = idx != max_idx ? AIEVADE_RIGHT : AIEVADE_LEFT;
+            e.side = idx != rays.max_idx ? AIEVADE_RIGHT : AIEVADE_LEFT;
             e.actor = owner;
             evading.push_back(e);
         }
@@ -2197,6 +2206,8 @@ chosen:
         sn.unknown_c = 1;
         sn.actor = owner;
         sn.coll = obj;
+        // Keep the call to vector::size out of line at 0x500f86.
+        VC6_LIMIT_INLINING(3);
         specnodes.insert(specnodes.end(), sn);
     }
     spec_found = true;
