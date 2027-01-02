@@ -848,7 +848,8 @@ bool g_collision::SphereInAABox(const S_vector &min, const S_vector &max, tCSphe
                 nf = normal.Cross(p.from);
                 float n0 = normal.Dot(S_vector(min.x, min.y, min.z).Cross(S_vector(max.x, min.y, min.z)));
                 float s0 = n0 + (BoxDotXZY(S_vector(min.x, min.y, min.z) - S_vector(max.x, min.y, min.z), nf));
-                float n1 = normal.Dot(S_vector(max.x, min.y, min.z).Cross(S_vector(max.x, min.y, max.z)));
+                // This cross product adds X before Z at 0x5cea85.
+                float n1 = (S_vector(max.x, min.y, min.z).Cross(S_vector(max.x, min.y, max.z))).DotWithSavedX(normal);
                 float s1 = n1 + (BoxDotXZY(S_vector(max.x, min.y, min.z) - S_vector(max.x, min.y, max.z), nf));
                 float n2 = normal.Dot(S_vector(max.x, min.y, max.z).Cross(S_vector(min.x, min.y, max.z)));
                 float s2 = n2 + ((S_vector(max.x, min.y, max.z) - S_vector(min.x, min.y, max.z)).DotWithSavedX(nf));
@@ -861,21 +862,23 @@ bool g_collision::SphereInAABox(const S_vector &min, const S_vector &max, tCSphe
                     return true;
                 }
             }
-            nf = p.dir.Cross(p.from + normal * p.radius);
+            // Reuse pos until the face hit. VC6 then loads the last edge's Z before
+            // the sweep component at 0x5cf006.
+            pos = p.dir.Cross(p.from + normal * p.radius);
             float k0 = BoxDotZYX(S_vector(min.x, min.y, min.z).Cross(S_vector(max.x, min.y, min.z)), p.dir);
-            float m0 = BoxDotXZY(S_vector(min.x, min.y, min.z) - S_vector(max.x, min.y, min.z), nf);
+            float m0 = BoxDotXZY(S_vector(min.x, min.y, min.z) - S_vector(max.x, min.y, min.z), pos);
             if (k0 + m0 > 0.0f)
                 mask |= 0x1000;
             float k1 = BoxDotZYX(S_vector(max.x, min.y, min.z).Cross(S_vector(max.x, min.y, max.z)), p.dir);
-            float m1 = BoxDotXZY(S_vector(max.x, min.y, min.z) - S_vector(max.x, min.y, max.z), nf);
+            float m1 = BoxDotXZY(S_vector(max.x, min.y, min.z) - S_vector(max.x, min.y, max.z), pos);
             if (k1 + m1 > 0.0f)
                 mask |= 0x2000;
             float k2 = BoxDotZYX(S_vector(max.x, min.y, max.z).Cross(S_vector(min.x, min.y, max.z)), p.dir);
-            float m2 = BoxDotXZY(S_vector(max.x, min.y, max.z) - S_vector(min.x, min.y, max.z), nf);
+            float m2 = pos.Dot(S_vector(max.x, min.y, max.z) - S_vector(min.x, min.y, max.z));
             if (k2 + m2 > 0.0f)
                 mask |= 0x4000;
             float k3 = BoxDotZYX(S_vector(min.x, min.y, max.z).Cross(S_vector(min.x, min.y, min.z)), p.dir);
-            float m3 = BoxDotXYZ(S_vector(min.x, min.y, max.z) - S_vector(min.x, min.y, min.z), nf);
+            float m3 = BoxDotXYZ(S_vector(min.x, min.y, max.z) - S_vector(min.x, min.y, min.z), pos);
             if (k3 + m3 > 0.0f)
                 mask |= 0x8000;
             if (!(mask & AABOX_FACE_MIN_Y)) {
