@@ -1350,15 +1350,17 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     if (!mustEvade(oa, pos, dir))
         return;
     for (i = 0; i < pts.size(); i++) {
-        dn = pts[i] - pos;
+        const S_vector2 offset = pts[i] - pos;
+        dn = offset;
         // With only the test qualified, VC6 compares the full x87 result at 0x4fe078 and divides by the
         // stored float at 0x4fe099. The positive test skips unordered distances.
         const float distance = dn.Magnitude();
         if (static_cast<const volatile float &>(distance) > 0.3f) {
-            // Reload both components at their stored precision before scaling.
-            const volatile float &dx = dn.x;
-            const volatile float &dy = dn.y;
-            float inv = 1.0f / distance;
+            const float inv = 1.0f / distance;
+            // Keep the stored components for the products. At 0x4fe0a9 ECX copies the normalized X.
+            float dx;
+            memcpy(&dx, &offset.x, sizeof(dx));
+            const volatile float &dy = offset.y;
             dn = S_vector2(dx, dy) * inv;
             float ang = AngleTo2(ndir, dn);
             if (ang <= min_ang) {
