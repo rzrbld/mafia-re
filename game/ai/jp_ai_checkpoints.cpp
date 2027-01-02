@@ -1212,9 +1212,9 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
         TestDetailLines(&from, &side, &to, &obj);
         obj2 = obj;
     } else {
-        // Keep both horizontal adds in VC6. Adding positive zero changes a negative zero ray origin.
+        // Clear Z with memset so VC6 retains both horizontal adds. Adding +0 can change the sign of a zero.
         S_vector lift;
-        memset(&lift.x, 0, sizeof(float));
+        lift.x = 0.0f;
         memset(&lift.z, 0, sizeof(float));
         lift.y = 0.75f;
         obj = gifCollision.TestLineHDynamic(side + from + lift, to, &rays.hit, NULL, DYNCOLLF_UPPER);
@@ -1553,12 +1553,12 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
         TestDetailLines(&from, &probe, &to, &obj);
         obj2 = obj;
     } else {
-        // Keep both horizontal adds in VC6. Adding positive zero changes a negative zero ray origin.
+        // Clear Z with memset so VC6 retains both horizontal adds. Adding +0 can change the sign of a zero.
         S_vector lift;
-        memset(&lift.x, 0, sizeof(float));
+        lift.x = 0.0f;
         memset(&lift.z, 0, sizeof(float));
         lift.y = 0.75f;
-        obj = gifCollision.TestLineHDynamic((probe + from) + lift, to, &sides.hit, NULL,
+        obj = gifCollision.TestLineHDynamic((from + probe) + lift, to, &sides.hit, NULL,
             DYNCOLLF_UPPER);
         if (obj && obj->owner && obj->owner == act2)
             obj = NULL;
@@ -1568,7 +1568,7 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
             obj2 = NULL;
         if (!obj && !obj2) {
             lift.y = 0.25f;
-            obj = gifCollision.TestLineHDynamic((probe + from) + lift, to, &sides.hit, NULL,
+            obj = gifCollision.TestLineHDynamic((from + probe) + lift, to, &sides.hit, NULL,
                 DYNCOLLF_UPPER);
             if (obj && obj->owner && obj->owner == act2)
                 obj = NULL;
@@ -1788,7 +1788,9 @@ void ai_path::GetSpecNodeB(S_vector from, S_vector to, S_plane &plane, C_actor *
                         // At 0x4ff795 the first position is copied before the other frame updates.
                         S_vector hit_pos = hit_actor->GetFrame()->GetWorldPos();
                         S_vector other_pos = other->GetFrame()->GetWorldPos();
-                        S_vector delta = other_pos - hit_pos;
+                        // A separate assignment keeps the X, Z, Y sum at 0x4ff7f0.
+                        S_vector delta;
+                        delta = other_pos - hit_pos;
                         float dist = delta.Magnitude();
                         if (dist - ((I3D_bsphere &)((C_car *)hit_actor)->GetDynColl().bsphere).radius -
                             ((I3D_bsphere &)((C_car *)other)->GetDynColl().bsphere).radius < 0.0f)
@@ -1906,9 +1908,9 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
         TestDetailLines(&from, &probe, &to, &obj);
         obj2 = obj;
     } else {
-        // Retain the same x and z additions as in GetSpecNodeA and GetSpecNodeB.
+        // As in A and B, clear Z with memset to keep both horizontal additions.
         S_vector lift;
-        memset(&lift.x, 0, sizeof(float));
+        lift.x = 0.0f;
         memset(&lift.z, 0, sizeof(float));
         lift.y = 0.75f;
         obj = gifCollision.TestLineHDynamic((probe + from) + lift, to, &rays.hit, NULL, DYNCOLLF_UPPER);
