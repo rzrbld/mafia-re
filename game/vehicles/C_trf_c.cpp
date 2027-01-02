@@ -439,11 +439,12 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
     S_vector2 end_dir;
     for (i = 0; i < path->size(); i++)
     {
+        const ushort road_node = (*path)[i].road_node;
         if (i > 0 && !((*path)[i - 1].road_node & NEARNODE_FLAG))
         {
             for (k = 0; k < 4; k++)
             {
-                if (rn->crossings[(*path)[i - 1].road_node].conns[k] == (*path)[i].road_node)
+                if (rn->crossings[(*path)[i - 1].road_node].conns[k] == road_node)
                     break;
             }
             if (k < 4)
@@ -570,32 +571,32 @@ inline void C_traffic_car::SetupLanes(std::vector<S_car_node> *path, C_roads *rn
         }
     }
     elems[slot]->driver->end_dir = end_dir;
-    // The semaphore of the last crossing the path reaches
-    int n = path->size();
-    if (n > 1)
+    // Reuse the path index for the last crossing and its semaphore (0x4acd8b).
+    i = path->size();
+    if (i > 1)
     {
-        n -= 2;
-        if ((*path)[n].road_node & NEARNODE_FLAG && rn->crossings[(*path)[n + 1].road_node].semaphore)
+        i -= 2;
+        if ((*path)[i].road_node & NEARNODE_FLAG && rn->crossings[(*path)[i + 1].road_node].semaphore)
         {
             int j;
             for (j = v_bridges.size(); j--;)
             {
-                if (v_bridges[j].node == (*path)[n + 1].road_node)
+                if (v_bridges[j].node == (*path)[i + 1].road_node)
                     break;
             }
             if (j < 0)
             {
                 // At 0x4ace1c Z is stored as a float while X stays on the FPU.
-                float dz = (*path)[n].pos[0].z - (*path)[n + 1].pos[0].z;
-                float dx = (*path)[n].pos[0].x - (*path)[n + 1].pos[0].x;
+                float dz = (*path)[i].pos[0].z - (*path)[i + 1].pos[0].z;
+                float dx = (*path)[i].pos[0].x - (*path)[i + 1].pos[0].x;
                 float abs_dx = (float)fabs(dx);
                 if (abs_dx > (float)fabs(dz))
-                    (*path)[n].semaphore_phase = &act_mission->GetGame()->semaphore_phase_x;
+                    (*path)[i].semaphore_phase = &act_mission->GetGame()->semaphore_phase_x;
                 else
-                    (*path)[n].semaphore_phase = &act_mission->GetGame()->semaphore_phase_z;
+                    (*path)[i].semaphore_phase = &act_mission->GetGame()->semaphore_phase_z;
             }
             else
-                (*path)[n].semaphore_phase = &((C_bridge *)v_bridges[j].bridge)->phase;
+                (*path)[i].semaphore_phase = &((C_bridge *)v_bridges[j].bridge)->phase;
         }
     }
     // Each lane's distance from the previous node's position on it
