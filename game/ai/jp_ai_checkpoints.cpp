@@ -1190,8 +1190,11 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     } rays;
     switch (act->GetType()) {
     case ACTOR_ENTITY:
-        gifCollision.DynSetNextCollOwnerMult(((C_entity *)act)->GetColls(), ((C_entity *)act)->NumColls(), NULL);
+    {
+        tDynamicCollObject **objects = ((C_entity *)act)->GetColls();
+        gifCollision.DynSetNextCollOwnerMult(objects, ((C_entity *)act)->NumColls(), NULL);
         break;
+    }
     case ACTOR_DOG:
         gifCollision.DynSetNextCollOwnerMult(((C_dog *)act)->GetColls(), 2, NULL);
         break;
@@ -1273,11 +1276,10 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
                 if (!door->IsLocked())
                     return;
             blocked_door:
-                const uint &index = node_index;
                 state = AIPATH_BLOCKED;
                 blocked.time = 0;
-                blocked.node = nodes[index].web_node;
-                blocked.blocked_node = nodes[index].web_node;
+                blocked.node = nodes[node_index].web_node;
+                blocked.blocked_node = nodes[node_index].web_node;
                 blocked.conn = BLOCKED_CON_NODE;
                 blocked.time = act_mission->GetGame()->GetGameTime() + 30000;
                 return;
@@ -1400,13 +1402,15 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
                 ((C_entity *)oa)->Event(act, ENTITY_EVENT_STEP_AWAY, NULL);
                 delay = 1000;
             }
+            const uint end = nodes[node_index].web_node;
+            const uint start = nodes[node_index - 1].web_node;
             state = AIPATH_BLOCKED;
             blocked.time = 0;
-            blocked.node = nodes[node_index - 1].web_node;
-            blocked.blocked_node = nodes[node_index].web_node;
-            C_web_node *wn = &act_mission->GetWebPath()->nodes[blocked.node];
+            blocked.node = start;
+            blocked.blocked_node = end;
+            C_web_node *wn = &act_mission->GetWebPath()->nodes[start];
             for (uint j = 0; j < wn->NumConns(); j++) {
-                if (wn->GetConn(j)->GetNode() == blocked.blocked_node) {
+                if (wn->GetConn(j)->GetNode() == end) {
                     blocked.conn = j;
                     blocked.time = act_mission->GetGame()->GetGameTime() + delay;
                     return;
@@ -3316,7 +3320,7 @@ bool ai_path::isTurningNormalNode(S_vector &pos)
 // $E45
 
 // SYNTHETIC: GAME 0x5053d0
-// $E53
+// $E52
 
 // SYNTHETIC: GAME 0x5053f0
-// $E52
+// $E51
