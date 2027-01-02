@@ -1710,7 +1710,7 @@
 0x004e19d0  100.00%   C_Vehicle::MotorRot
 0x004e1ce0  100.00%   C_Vehicle::Engine
 0x004e2090  89.20%    C_Vehicle::Move
-0x004e6af0  98.40%    C_Vehicle::DoWheelsCollision
+0x004e6af0  98.52%    C_Vehicle::DoWheelsCollision
 0x004e8af0  100.00%   C_Vehicle::BodyCollision
 0x004ea9c0  100.00%   $E25(5)
 0x004ea9e0  100.00%   $E24(8)
@@ -1864,9 +1864,9 @@
 0x004fcfd0  100.00%   ai_wayfind::FindWaySEARCH
 0x004fd330  100.00%   ai_wayfind::hasCornerVisHide
 0x004fd630  100.00%   ai_path::Destroy
-0x004fd6c0  74.26%    ai_path::GetSpecNodeA
+0x004fd6c0  75.63%    ai_path::GetSpecNodeA
 0x004feb80  78.10%    ai_path::GetSpecNodeB
-0x004ffdd0  77.17%    ai_path::GetSpecNodeC
+0x004ffdd0  77.32%    ai_path::GetSpecNodeC
 0x005010a0  100.00%   ai_path::UpdateSpec
 0x005019d0  100.00%   ai_path::GetNextNormalWaypoint
 0x00501c60  100.00%   ai_path::GetNormalWaypoint
