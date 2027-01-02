@@ -6,7 +6,7 @@
 #define GAME_S_VECTOR_NORMALIZE_XY_FIRST
 #define GAME_S_VECTOR_MAGNITUDE_STEPWISE
 #define GAME_S_VECTOR_CROSS_SAVED_Y
-#define GAME_S_VECTOR_DOT_X_FIRST
+#define GAME_S_VECTOR_WHEEL_OFFSET
 // Include the math header first so VC6 compiles the vector helpers after their first callers.
 // CollisionCount then reuses the same temporary vectors as the original.
 #include "I3D/I3d_math.h"
@@ -505,7 +505,8 @@ void C_PhThing::MoveWheel(float time)
 
     // Both casts keep the rim coordinates in floats. Once the radial direction is known, the
     // intersection point becomes the edge of the tyre, then the point displaced by the spring.
-    // The signed half width also goes through a float before the three products at 0x45c1de.
+    // Scale inside each sign branch. VC6 merges the products and rounds the signed half width
+    // to float at 0x45c1de, keeping the contact line at esp + 0x8c.
     if (contact_dist < contact_reach)
     {
         S_wheel_planes planes;
@@ -529,8 +530,17 @@ void C_PhThing::MoveWheel(float time)
             line.point = dir_x;
             // Read the axle X component first in the last product at 0x45c1b0.
             const S_vector &tangent = dir_x;
-            volatile float half_width = tangent.Dot(contact_normal) > 0.0f ? -(width * 0.5f) : width * 0.5f;
-            line.point *= (float)half_width;
+            float half_width;
+            if (tangent.Dot(contact_normal) > 0.0f)
+            {
+                half_width = -(width * 0.5f);
+                line.point *= half_width;
+            }
+            else
+            {
+                half_width = width * 0.5f;
+                line.point *= half_width;
+            }
             line.point += line.rim;
             contact_pos = line.point;
             line.point += contact_normal * -contact_reach;
@@ -542,8 +552,17 @@ void C_PhThing::MoveWheel(float time)
         else
         {
             line.point = dir_x;
-            volatile float half_width = dir_x.Dot(contact_normal) > 0.0f ? -(width * 0.5f) : width * 0.5f;
-            line.point *= (float)half_width;
+            float half_width;
+            if (dir_x.Dot(contact_normal) > 0.0f)
+            {
+                half_width = -(width * 0.5f);
+                line.point *= half_width;
+            }
+            else
+            {
+                half_width = width * 0.5f;
+                line.point *= half_width;
+            }
             line.point += pos;
             contact_pos = line.point;
             line.point += contact_normal * -contact_reach;
@@ -573,7 +592,8 @@ void C_PhThing::MoveWheel(float time)
         float l2 = step.Magnitude();
         ray = step;
         ray.Normalize();
-        ray *= l2 + radius;
+        l2 += radius;
+        ray *= l2;
         from = old_pos;
         gifCollision.DynSetNextCollOwner(&coll, NULL);
         hit = gifCollision.TestLineV(from, ray, &hitpos, &contact_normal, DYNCOLLF_UPPER, 0);
@@ -602,24 +622,38 @@ void C_PhThing::MoveWheel(float time)
                     line.rim += pos;
                     line.point = dir_x;
                     // The axle X precedes the normal X at 0x45cd10.
-                    volatile float half_width =
-                        dir_x.DotWithSavedX(contact_normal) > 0.0f ? -(width * 0.5f) : width * 0.5f;
-                    line.point *= (float)half_width;
+                    float half_width;
+                    if (PlaneDotZYX(dir_x, contact_normal) > 0.0f)
+                    {
+                        half_width = -(width * 0.5f);
+                        line.point *= half_width;
+                    }
+                    else
+                    {
+                        half_width = width * 0.5f;
+                        line.point *= half_width;
+                    }
                     line.point += line.rim;
                     contact_vector = line.point;
-                    S_vector off = contact_normal * -contact_reach;
-                    line.point += off;
+                    line.point.AddWheelOffset(contact_normal * -contact_reach);
                     contact_dist = line.point.DistanceToPlane(planes.ground);
                 }
                 else
                 {
                     line.point = dir_x;
-                    volatile float half_width = dir_x.Dot(contact_normal) > 0.0f ? -(width * 0.5f) : width * 0.5f;
-                    line.point *= (float)half_width;
+                    if (dir_x.Dot(contact_normal) > 0.0f)
+                    {
+                        float half_width = -(width * 0.5f);
+                        line.point *= half_width;
+                    }
+                    else
+                    {
+                        float half_width = width * 0.5f;
+                        line.point *= half_width;
+                    }
                     line.point += pos;
                     contact_vector = line.point;
-                    S_vector off = contact_normal * -contact_reach;
-                    line.point += off;
+                    line.point.AddWheelOffset(contact_normal * -contact_reach);
                     contact_dist = line.point.DistanceToPlane(planes.ground);
                 }
             }

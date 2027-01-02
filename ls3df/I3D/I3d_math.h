@@ -183,6 +183,19 @@ struct S_vector {
         return *this;
     }
 
+#ifdef GAME_S_VECTOR_WHEEL_OFFSET
+    // MoveWheel reads the point first for X and the offset first for Y and Z at 0x45cf6f.
+    S_vector &AddWheelOffset(const S_vector &v)
+    {
+        const float &offset_x = v.x;
+        float sum = x + offset_x;
+        x = sum;
+        y += v.y;
+        z += v.z;
+        return *this;
+    }
+#endif
+
 #if defined(GAME_RAILWAY_PASSENGER) || defined(GAME_S_VECTOR_NORMALIZE_WHEEL)
     // VC6 loads the old Z first at 0x485ff9 (passenger) and 0x4e6fc3 (resting wheel).
     S_vector &AddWithSavedZ(const S_vector &v)
@@ -1504,9 +1517,13 @@ inline S_plane::S_plane(float x, float y, float z, float d1) : normal(x, y, z), 
 
 inline S_plane S_plane::operator*(const S_matrix &m) const
 {
-    S_vector n;
-    n = normal.RotateByMatrix(m);
-    return S_plane(n, -((-normal * d) * m).Dot(n));
+    // Keep the rotated normal and the transformed point separate for the plane distance.
+    S_plane result;
+    result.normal = normal.RotateByMatrix(m);
+    S_vector point = (-normal * d) * m;
+    float dist = point.Dot(result.normal);
+    result.d = -dist;
+    return result;
 }
 
 inline float S_vector::DistanceToPlane(const S_plane &pl) const
