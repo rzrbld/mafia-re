@@ -1856,8 +1856,7 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
         else if (!(detail_flags & VEHDETAIL_WHEEL_RAYS))
         {
             // The front and rear axle tests share a ray three times the gravity vector.
-            r = gravity;
-            dir = r * 3.0f;
+            dir = gravity * 3.0f;
             from = front_axle_pos * model_matrix;
             front_hit = gifCollision.TestLineV(from, dir, &p, &front.normal, wheel_coll_flags, wheel_coll_flags2);
             if (front_hit)
@@ -1960,6 +1959,8 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
                     r = model_up * (w->radius + w->bump.z) + dir;
                 w->flags = flags & ~WHEELF_COLLISION;
             }
+            // Keep X in both arms so VC6 puts r at esp+0x10 and loads the origin first (0x4e7b73).
+            r.x = (const volatile float &)r.x + (const volatile float &)from.x;
             w->material = material;
         }
         else
@@ -1974,9 +1975,8 @@ S_vector C_Vehicle::DoWheelsCollision(float time, const S_vector &gravity, bool 
             else
                 r = model_up * (w->radius + w->bump.z) + dir;
             w->flags = flags & ~WHEELF_COLLISION;
+            r.x = (const volatile float &)r.x + (const volatile float &)from.x;
         }
-        // At 0x4e7b73 VC6 loads the ray origin before X and keeps Y on the x87 stack.
-        r.x = r.x + from.x;
         r.y += from.y;
         r.z = (const volatile float &)r.z + from.z;
         w->roll_travel += r - w->world_pos;
