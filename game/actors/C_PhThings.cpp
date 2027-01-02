@@ -377,6 +377,13 @@ static inline S_vector WheelRadial(const S_vector &binormal, const S_vector &dir
                     binormal.x * direction.y - binormal.y * direction.x);
 }
 
+// At 0x45c4c5 VC6 loads the normal first for the X product, after adding the Z and Y products.
+static inline float WheelContactSpeed(const S_vector &normal, const S_vector &velocity)
+{
+    const float x = normal.x;
+    return normal.z * velocity.z + normal.y * velocity.y + x * velocity.x;
+}
+
 // A step of a wheel's physics: the weight, the tyre's spring and friction on the ground it found last step move
 // the velocities, then MoveCount moves the wheel and the ground under it is tested again (a line down, one along the
 // ground's normal where that is steep, one along the move), which sets the spring for the next step or, where the
@@ -459,10 +466,10 @@ void C_PhThing::MoveWheel(float time)
 
     spring_force = 0.0f;
     contact_dist = contact_reach;
-    float len = step.Magnitude();
-    len = (float)cos(step.AngleTo(S_vector(0.0f, -1.0f, 0.0f))) * len;
+    const float step_length = step.Magnitude();
+    float projected = (float)cos(step.AngleTo(S_vector(0.0f, -1.0f, 0.0f))) * step_length;
     // VC6 adds the suspension travel before the projected length at 0x45b974.
-    float reach = (radius + radius + contact_reach) + len;
+    float reach = (radius + radius + contact_reach) + projected;
     S_vector ray;
     ray = S_vector(0.0f, -1.0f, 0.0f) * reach;
     S_vector hitpos;
@@ -481,10 +488,8 @@ void C_PhThing::MoveWheel(float time)
             if (contact_normal.AngleTo(S_vector(0.0f, 1.0f, 0.0f)) > 0.35f)
             {
                 contact_vector = -contact_normal;
-                len = step.Magnitude();
-                len = (float)cos(step.AngleTo(contact_vector)) * len;
-                // Round the projected length to float before adding it to the reach (0x45bb56).
-                const float &projected = len;
+                const float slope_length = step.Magnitude();
+                projected = (float)cos(step.AngleTo(contact_vector)) * slope_length;
                 reach = static_cast<const volatile float &>(contact_reach) + radius + projected;
                 ray = contact_vector * reach;
                 gifCollision.DynSetNextCollOwner(&coll, NULL);
@@ -493,12 +498,12 @@ void C_PhThing::MoveWheel(float time)
                 if (hit)
                 {
                     if (CollisionFilter((uint *)hit, hitpos, contact_normal, car))
-                        contact_dist = (hitpos - from).Magnitude() - (len + radius);
+                        contact_dist = (hitpos - from).Magnitude() - (projected + radius);
                 }
             }
             else
             {
-                contact_dist = (hitpos - from).Magnitude() - (len + radius);
+                contact_dist = (hitpos - from).Magnitude() - (projected + radius);
             }
         }
     }
@@ -529,9 +534,8 @@ void C_PhThing::MoveWheel(float time)
             line.rim += pos;
             line.point = dir_x;
             // Read the axle X component first in the last product at 0x45c1b0.
-            const S_vector &tangent = dir_x;
             float half_width;
-            if (tangent.Dot(contact_normal) > 0.0f)
+            if (dir_x.Dot(contact_normal) > 0.0f)
             {
                 half_width = -(width * 0.5f);
                 line.point *= half_width;
@@ -574,7 +578,7 @@ void C_PhThing::MoveWheel(float time)
         spring_force = (contact_reach - contact_dist) * stiffness;
     }
 
-    if (contact_dist < 0.0001f && velocity.Dot(contact_normal) < 0.0f)
+    if (contact_dist < 0.0001f && WheelContactSpeed(contact_normal, velocity) < 0.0f)
     {
         contact_pos *= inv;
         contact_pos *= matrix;
@@ -589,11 +593,12 @@ void C_PhThing::MoveWheel(float time)
     }
     else
     {
-        float l2 = step.Magnitude();
+        float ray_length = step.Magnitude();
         ray = step;
         ray.Normalize();
-        l2 += radius;
-        ray *= l2;
+        // Round the extended ray length before scaling the three components (0x45c7b1).
+        ray_length = (float)(ray_length + radius);
+        ray *= ray_length;
         from = old_pos;
         gifCollision.DynSetNextCollOwner(&coll, NULL);
         hit = gifCollision.TestLineV(from, ray, &hitpos, &contact_normal, DYNCOLLF_UPPER, 0);
