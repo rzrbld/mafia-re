@@ -1191,8 +1191,10 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     switch (act->GetType()) {
     case ACTOR_ENTITY:
     {
-        tDynamicCollObject **objects = ((C_entity *)act)->GetColls();
-        gifCollision.DynSetNextCollOwnerMult(objects, ((C_entity *)act)->NumColls(), NULL);
+        // At 0x4fd724 the count is loaded before the collision list.
+        C_entity *entity = (C_entity *)act;
+        const int &count = entity->num_colls;
+        gifCollision.DynSetNextCollOwnerMult(entity->colls, count, NULL);
         break;
     }
     case ACTOR_DOG:
@@ -2075,7 +2077,9 @@ void ai_path::GetSpecNodeC(S_vector from, S_vector to, C_actor *act, uint depth,
     for (uint i = 0; i < points.size(); i++) {
         v = points[i] - from2;
         // As in GetSpecNodeA, compare the x87 result and use the stored float for the division at 0x500700.
-        const float vl = v.Magnitude();
+        // Square X before Y at 0x5006bc. Both products stay on the x87 stack.
+        const float xx = v.x * v.x;
+        const float vl = (float)sqrt(xx + v.y * v.y);
         if (static_cast<const volatile float &>(vl) > 0.3f) {
             float dx = v.x, dy = v.y;
             v = S_vector2(dx, dy) * (1.0f / vl);
@@ -2214,7 +2218,7 @@ chosen:
         sn.actor = owner;
         sn.coll = obj;
         // Keep the call to vector::size out of line at 0x500f86.
-        VC6_LIMIT_INLINING(3);
+        VC6_LIMIT_INLINING(4);
         specnodes.insert(specnodes.end(), sn);
     }
     spec_found = true;
