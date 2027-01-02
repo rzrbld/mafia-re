@@ -1336,7 +1336,9 @@ void ai_path::GetSpecNodeA(S_vector from, S_vector to, S_plane &plane, C_actor *
     if (!ok)
         return;
     bool found = false;
-    pos = S_vector2(from.x, from.z);
+    // Bind Z separately so both right-hand rays load side.z first (0x4fd88b and 0x4fd9b5).
+    const float &start_z = from.z;
+    pos = S_vector2(from.x, start_z);
     S_vector2 dir(to.x, to.z);
     S_vector2 ndir = dir;
     ndir.Normalize();
